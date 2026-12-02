@@ -67,6 +67,7 @@ import {
   type CreateAccountInput,
   createAccountInputSchema,
   createdAccountSchema,
+  sentResetLinkSchema,
   type EmployeeImportRequest,
   employeeImportReportSchema,
   employeeImportRequestSchema,
@@ -893,6 +894,16 @@ export function createApiClient(options: ApiClientOptions) {
           body: input,
           bodySchema: createAccountInputSchema,
           schema: createdAccountSchema,
+        }),
+      /** RH: nova senha temporária para a conta (exibida uma vez; troca no próximo login). */
+      resetAccountPassword: (id: string) =>
+        request('POST', `/employees/${encodeURIComponent(id)}/account/temporary-password`, {
+          schema: createdAccountSchema,
+        }),
+      /** RH: envia por e-mail o link para criar senha nova (vale 24 h). */
+      sendAccountResetLink: (id: string) =>
+        request('POST', `/employees/${encodeURIComponent(id)}/account/reset-link`, {
+          schema: sentResetLinkSchema,
         }),
       importTemplate: () => requestText('GET', '/employees/imports/template'),
       import: (input: EmployeeImportRequest) =>

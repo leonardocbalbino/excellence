@@ -30,6 +30,6 @@ import { AuthGuard } from './http/auth.guard';
     LoginThrottler,
     AuthGuard,
   ],
-  exports: [TokenService, PasswordHasher, PasswordService, AuthGuard],
+  exports: [TokenService, PasswordHasher, PasswordService, PasswordResetService, AuthGuard],
 })
 export class AuthModule {}
