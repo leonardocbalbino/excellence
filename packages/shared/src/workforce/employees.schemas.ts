@@ -99,6 +99,10 @@ export const createdAccountSchema = z.object({
 });
 export type CreatedAccount = z.infer<typeof createdAccountSchema>;
 
+/** Link de redefinição de senha enviado pelo RH: para qual e-mail foi. */
+export const sentResetLinkSchema = z.object({ email: z.string() });
+export type SentResetLink = z.infer<typeof sentResetLinkSchema>;
+
 // ─── Importação por planilha ──────────────────────────────────────────────────────
 
 /**

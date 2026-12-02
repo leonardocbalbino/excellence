@@ -6,6 +6,7 @@ import {
   type employeeListQuerySchema,
   type EmployeePage,
   ProblemType,
+  type SentResetLink,
 } from '@excellence/shared';
 import type { z } from 'zod';
 import { ProblemException } from '../../../common/errors/problem.exception';
@@ -15,6 +16,7 @@ import { TenantPrismaService } from '../../../infrastructure/prisma/tenant-prism
 import type { AccessGrant } from '../../access-control/http/access.decorators';
 import { AuditService, toAuditJson } from '../../audit/application/audit.service';
 import { generateTemporaryPassword } from '../../auth/application/password.service';
+import { PasswordResetService } from '../../auth/application/password-reset.service';
 import { PasswordHasher } from '../../auth/infrastructure/password-hasher';
 import { CompanyService } from '../../organization/application/company.service';
 import { duplicated, invalidReference } from '../../organization/application/catalog-rules';
@@ -97,6 +99,7 @@ export class EmployeesService {
     private readonly company: CompanyService,
     private readonly audit: AuditService,
     private readonly hasher: PasswordHasher,
+    private readonly passwordReset: PasswordResetService,
   ) {}
 
   async actor(grant: AccessGrant): Promise<ScopeActor> {
@@ -355,6 +358,31 @@ export class EmployeesService {
       return created;
     });
     return { userId: user.id, email: user.email, temporaryPassword };
+  }
+
+  /** Gera nova senha temporária para a conta do funcionário (exibida uma vez). */
+  async resetAccountPassword(id: string, grant: AccessGrant): Promise<CreatedAccount> {
+    const userId = await this.accountOf(id, grant);
+    return this.passwordReset.temporaryPasswordByAdmin(userId, grant.userId);
+  }
+
+  /** Manda por e-mail o link para o funcionário criar uma senha nova (vale 24 h). */
+  async sendAccountResetLink(id: string, grant: AccessGrant): Promise<SentResetLink> {
+    const userId = await this.accountOf(id, grant);
+    return this.passwordReset.sendByAdmin(userId, grant.userId);
+  }
+
+  private async accountOf(id: string, grant: AccessGrant): Promise<string> {
+    const employee = await this.get(id, grant);
+    if (!employee.userId) {
+      throw new ProblemException({
+        type: ProblemType.Default,
+        title: 'Conflict',
+        status: HttpStatus.CONFLICT,
+        detail: 'Este funcionário ainda não tem conta de acesso. Crie o acesso primeiro.',
+      });
+    }
+    return employee.userId;
   }
 
   private async assertUnique(input: EmployeeInput, exceptId: string | null): Promise<void> {

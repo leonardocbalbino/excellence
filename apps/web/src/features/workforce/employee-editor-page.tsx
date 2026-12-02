@@ -8,7 +8,7 @@ import {
   formatCpf,
 } from '@excellence/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftIcon, CopyIcon, KeyRoundIcon } from 'lucide-react';
+import { ArrowLeftIcon, CopyIcon, KeyRoundIcon, MailIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Tabs } from 'radix-ui';
@@ -454,6 +454,14 @@ function AccountPanel({ employee }: { employee: Employee }) {
     },
     onError: (error) => applyFieldErrors(error, form.setError),
   });
+  // Conta já criada: o RH gera nova senha temporária ou reenvia o link por e-mail.
+  const resetPassword = useMutation({
+    mutationFn: () => api.employees.resetAccountPassword(employee.id),
+    onSuccess: (account) => setCreated(account),
+  });
+  const sendLink = useMutation({
+    mutationFn: () => api.employees.sendAccountResetLink(employee.id),
+  });
 
   return (
     <Card>
@@ -472,7 +480,7 @@ function AccountPanel({ employee }: { employee: Employee }) {
         {created ? (
           <div className="grid gap-3">
             <Alert variant="warning">
-              Anote e entregue a senha temporária agora: ela não será exibida de novo. No primeiro
+              Anote e entregue a senha temporária agora: ela não será exibida de novo. No próximo
               acesso, o funcionário cria a própria senha.
             </Alert>
             <dl className="grid gap-1 text-sm">
@@ -498,6 +506,53 @@ function AccountPanel({ employee }: { employee: Employee }) {
                 </Button>
               </dd>
             </dl>
+          </div>
+        ) : employee.userId && canManage ? (
+          <div className="grid gap-3">
+            <p className="text-sm text-muted-foreground">
+              Funcionário sem conseguir entrar? Mande um link novo por e-mail (vale 24 horas) ou
+              gere uma senha temporária para entregar a ele.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={sendLink.isPending}
+                onClick={() => sendLink.mutate()}
+              >
+                {sendLink.isPending ? <Spinner /> : <MailIcon />}
+                Reenviar link por e-mail
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={resetPassword.isPending}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      'Gerar uma senha temporária? A senha atual deixa de valer e o funcionário sai do app e do site até entrar com a nova.',
+                    )
+                  ) {
+                    resetPassword.mutate();
+                  }
+                }}
+              >
+                {resetPassword.isPending ? <Spinner /> : <KeyRoundIcon />}
+                Gerar senha temporária
+              </Button>
+            </div>
+            {sendLink.isSuccess ? (
+              <Alert>
+                Link enviado para <strong>{sendLink.data.email}</strong>. Vale 24 horas e uma vez
+                só. Peça para olhar também a caixa de spam.
+              </Alert>
+            ) : null}
+            {sendLink.isError ? (
+              <Alert variant="destructive">{errorMessage(sendLink.error)}</Alert>
+            ) : null}
+            {resetPassword.isError ? (
+              <Alert variant="destructive">{errorMessage(resetPassword.error)}</Alert>
+            ) : null}
           </div>
         ) : employee.userId || !canManage ? null : (
           <form

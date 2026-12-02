@@ -6,6 +6,8 @@ import {
   createAccountInputSchema,
   type CreatedAccount,
   createdAccountSchema,
+  type SentResetLink,
+  sentResetLinkSchema,
   type Employee,
   type EmployeeImportReport,
   employeeImportReportSchema,
@@ -137,6 +139,28 @@ export class EmployeesController {
     @Access() grant: AccessGrant,
   ): Promise<CreatedAccount> {
     return this.employees.createAccount(id, body.email, grant);
+  }
+
+  @Post(':id/account/temporary-password')
+  @RequirePermission('employees:manage')
+  @ApiOperation({ summary: 'Gera nova senha temporária para a conta (exibida uma vez)' })
+  @ZodResponse(HttpStatus.CREATED, createdAccountSchema)
+  resetAccountPassword(
+    @ZodParam('id', idParam) id: string,
+    @Access() grant: AccessGrant,
+  ): Promise<CreatedAccount> {
+    return this.employees.resetAccountPassword(id, grant);
+  }
+
+  @Post(':id/account/reset-link')
+  @RequirePermission('employees:manage')
+  @ApiOperation({ summary: 'Envia por e-mail o link para criar uma senha nova (vale 24 h)' })
+  @ZodResponse(HttpStatus.CREATED, sentResetLinkSchema)
+  sendAccountResetLink(
+    @ZodParam('id', idParam) id: string,
+    @Access() grant: AccessGrant,
+  ): Promise<SentResetLink> {
+    return this.employees.sendAccountResetLink(id, grant);
   }
 }
 

@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { renderApp } from '@/test/render-app';
 import { uploadFile } from '@/lib/upload';
@@ -101,6 +102,41 @@ describe('Funcionários', () => {
     await user.click(screen.getByRole('button', { name: 'Criar acesso' }));
     expect(await screen.findByText('Kx7mPq2vRt9w')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('não será exibida de novo');
+  });
+
+  it('com conta criada, reenvia o link e gera senha temporária', async () => {
+    const withAccount = { ...employee(), userId: TEST_USER.id };
+    server.use(
+      ...sessionHandlers(['employees:read', 'employees:manage']),
+      http.get(`${API}/employees/:id`, () => HttpResponse.json(withAccount)),
+      http.get(`${API}/units`, () => HttpResponse.json([])),
+      http.get(`${API}/departments`, () => HttpResponse.json([])),
+      http.get(`${API}/positions`, () => HttpResponse.json([])),
+      http.get(`${API}/unions`, () => HttpResponse.json([])),
+      http.get(`${API}/employees`, () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 100 }),
+      ),
+      http.post(`${API}/employees/:id/account/reset-link`, () =>
+        HttpResponse.json({ email: 'fabio@exemplo.com.br' }, { status: 201 }),
+      ),
+      http.post(`${API}/employees/:id/account/temporary-password`, () =>
+        HttpResponse.json(
+          {
+            userId: TEST_USER.id,
+            email: 'fabio@exemplo.com.br',
+            temporaryPassword: 'Nw4bZq8kTr2m',
+          },
+          { status: 201 },
+        ),
+      ),
+    );
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderApp(`/pessoas/${employee().id}?aba=acesso`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Reenviar link por e-mail' }));
+    expect(await screen.findByText('fabio@exemplo.com.br')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Gerar senha temporária' }));
+    expect(await screen.findByText('Nw4bZq8kTr2m')).toBeInTheDocument();
   });
 });
 
