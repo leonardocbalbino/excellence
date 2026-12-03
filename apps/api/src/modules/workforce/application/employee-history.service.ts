@@ -141,6 +141,38 @@ export class EmployeeHistoryService {
             log.actorUserId,
           );
           break;
+        case 'employee.account_email_changed':
+          push(
+            {
+              ...base,
+              kind: 'account_updated',
+              title: 'E-mail de login alterado',
+              description: meta.contactEmailUpdated
+                ? 'O e-mail de contato do cadastro acompanhou a troca.'
+                : null,
+              changes: [
+                { label: 'E-mail de login', before: text(meta.before), after: text(meta.after) },
+              ],
+            },
+            log.actorUserId,
+          );
+          break;
+        case 'employee.account_password_reset': {
+          const byEmail = meta.method === 'email_link';
+          push(
+            {
+              ...base,
+              kind: 'account_updated',
+              title: byEmail ? 'Link de nova senha enviado' : 'Senha temporária gerada',
+              description: text(meta.email)
+                ? `${byEmail ? 'Para' : 'Login'}: ${String(meta.email)}`
+                : null,
+              changes: [],
+            },
+            log.actorUserId,
+          );
+          break;
+        }
         case 'employee.schedule_assigned':
         case 'employee.schedule_unassigned': {
           const assigned = log.action === 'employee.schedule_assigned';

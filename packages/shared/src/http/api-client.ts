@@ -68,6 +68,7 @@ import {
   createAccountInputSchema,
   createdAccountSchema,
   sentResetLinkSchema,
+  employeeAccountSchema,
   type EmployeeImportRequest,
   employeeImportReportSchema,
   employeeImportRequestSchema,
@@ -904,6 +905,18 @@ export function createApiClient(options: ApiClientOptions) {
       sendAccountResetLink: (id: string) =>
         request('POST', `/employees/${encodeURIComponent(id)}/account/reset-link`, {
           schema: sentResetLinkSchema,
+        }),
+      /** E-mail de login atual da conta do funcionário. */
+      account: (id: string) =>
+        request('GET', `/employees/${encodeURIComponent(id)}/account`, {
+          schema: employeeAccountSchema,
+        }),
+      /** RH: troca o e-mail de login (fica no histórico do funcionário). */
+      changeAccountEmail: (id: string, input: CreateAccountInput) =>
+        request('PUT', `/employees/${encodeURIComponent(id)}/account/email`, {
+          body: input,
+          bodySchema: createAccountInputSchema,
+          schema: employeeAccountSchema,
         }),
       importTemplate: () => requestText('GET', '/employees/imports/template'),
       import: (input: EmployeeImportRequest) =>

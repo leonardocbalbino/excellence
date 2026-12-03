@@ -8,7 +8,7 @@ import {
   formatCpf,
 } from '@excellence/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftIcon, CopyIcon, KeyRoundIcon, MailIcon } from 'lucide-react';
+import { ArrowLeftIcon, CopyIcon, KeyRoundIcon, MailIcon, PencilIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Tabs } from 'radix-ui';
@@ -437,6 +437,83 @@ function EmployeeFormFields({
 
 type AccountValues = z.input<typeof createAccountInputSchema>;
 
+/** E-mail de login da conta, com a troca feita pelo RH (fica no histórico). */
+function LoginEmail({ employeeId }: { employeeId: string }) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const account = useQuery({
+    queryKey: [...employeesQueryKey, employeeId, 'account'],
+    queryFn: () => api.employees.account(employeeId),
+  });
+  const form = useForm<AccountValues>({
+    resolver: zodResolver(createAccountInputSchema),
+    defaultValues: { email: '' },
+  });
+  const change = useMutation({
+    mutationFn: (values: AccountValues) => api.employees.changeAccountEmail(employeeId, values),
+    onSuccess: async (result) => {
+      setEditing(false);
+      toast.success(`E-mail de login alterado para ${result.email}.`);
+      await queryClient.invalidateQueries({ queryKey: employeesQueryKey });
+    },
+    onError: (error) => applyFieldErrors(error, form.setError),
+  });
+
+  if (account.isPending) return <Skeleton className="h-9 w-72" />;
+  if (account.isError) return <Alert variant="destructive">{errorMessage(account.error)}</Alert>;
+
+  if (!editing) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Login:</span>
+        <span className="font-medium">{account.data.email}</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            form.reset({ email: account.data.email });
+            setEditing(true);
+          }}
+        >
+          <PencilIcon />
+          Alterar e-mail
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="flex flex-wrap items-end gap-3"
+      noValidate
+      onSubmit={(event) => void form.handleSubmit((values) => change.mutate(values))(event)}
+    >
+      <div className="w-full sm:w-80">
+        <FormField label="Novo e-mail de login" error={form.formState.errors.email?.message}>
+          {(field) => <Input {...field} {...form.register('email')} type="email" />}
+        </FormField>
+      </div>
+      <Button type="submit" disabled={change.isPending}>
+        {change.isPending ? <Spinner /> : null}
+        Salvar e-mail
+      </Button>
+      <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+        Cancelar
+      </Button>
+      {change.isError && !form.formState.errors.email ? (
+        <Alert variant="destructive" className="w-full">
+          {errorMessage(change.error)}
+        </Alert>
+      ) : null}
+      <p className="w-full text-xs text-muted-foreground">
+        O funcionário passa a entrar com o e-mail novo. Links de senha já enviados deixam de valer.
+      </p>
+    </form>
+  );
+}
+
 function AccountPanel({ employee }: { employee: Employee }) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -455,12 +532,18 @@ function AccountPanel({ employee }: { employee: Employee }) {
     onError: (error) => applyFieldErrors(error, form.setError),
   });
   // Conta já criada: o RH gera nova senha temporária ou reenvia o link por e-mail.
+  const refreshHistory = () =>
+    queryClient.invalidateQueries({ queryKey: [...employeesQueryKey, employee.id] });
   const resetPassword = useMutation({
     mutationFn: () => api.employees.resetAccountPassword(employee.id),
-    onSuccess: (account) => setCreated(account),
+    onSuccess: async (account) => {
+      setCreated(account);
+      await refreshHistory();
+    },
   });
   const sendLink = useMutation({
     mutationFn: () => api.employees.sendAccountResetLink(employee.id),
+    onSuccess: refreshHistory,
   });
 
   return (
@@ -509,6 +592,7 @@ function AccountPanel({ employee }: { employee: Employee }) {
           </div>
         ) : employee.userId && canManage ? (
           <div className="grid gap-3">
+            <LoginEmail employeeId={employee.id} />
             <p className="text-sm text-muted-foreground">
               Funcionário sem conseguir entrar? Mande um link novo por e-mail (vale 24 horas) ou
               gere uma senha temporária para entregar a ele.

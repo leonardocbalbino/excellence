@@ -14,6 +14,7 @@ import {
   type RoleScope,
   uploadTicketSchema,
 } from '@excellence/shared';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PrismaClient } from '../../src/generated/prisma/client';
@@ -415,6 +416,85 @@ describe('Funcionários (integração)', () => {
         .send({ email: admin.email })
         .expect(409);
       expect(problemOf(res.body).errors?.[0]?.path).toBe('email');
+    });
+
+    it('troca o e-mail de login, invalida links pendentes e registra no histórico', async () => {
+      const { auth, companyId, unitA, admin } = await scenario();
+      const tag = randomUUID().slice(0, 8);
+      const old = `antigo-${tag}@exemplo.com.br`;
+      const next = `novo-${tag}@exemplo.com.br`;
+      const employee = await createEmployee(prisma, companyId, { unitId: unitA.id });
+      await prisma.employee.update({ where: { id: employee.id }, data: { email: old } });
+      await http()
+        .post(`/api/v1/employees/${employee.id}/account`)
+        .set(auth)
+        .send({ email: old })
+        .expect(201);
+      expect(
+        (await http().get(`/api/v1/employees/${employee.id}/account`).set(auth).expect(200)).body,
+      ).toEqual({ email: old });
+
+      // E-mail de outra conta é recusado.
+      const taken = await http()
+        .put(`/api/v1/employees/${employee.id}/account/email`)
+        .set(auth)
+        .send({ email: admin.email })
+        .expect(409);
+      expect(problemOf(taken.body).errors?.[0]?.path).toBe('email');
+
+      const user = await prisma.user.findUniqueOrThrow({ where: { email: old } });
+      await prisma.passwordResetToken.create({
+        data: {
+          companyId,
+          userId: user.id,
+          tokenHash: 'pendente-' + user.id,
+          expiresAt: new Date(Date.now() + 60 * 60_000),
+        },
+      });
+
+      await http()
+        .put(`/api/v1/employees/${employee.id}/account/email`)
+        .set(auth)
+        .send({ email: ` ${next.toUpperCase()} ` })
+        .expect(200);
+      expect(
+        await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { email: true } }),
+      ).toEqual({ email: next });
+      expect(
+        await prisma.passwordResetToken.count({ where: { userId: user.id, usedAt: null } }),
+      ).toBe(0);
+      // O e-mail de contato era o mesmo do login: acompanha.
+      expect(
+        employeeSchema.parse(
+          (await http().get(`/api/v1/employees/${employee.id}`).set(auth).expect(200)).body,
+        ).email,
+      ).toBe(next);
+
+      const history = (
+        await http().get(`/api/v1/employees/${employee.id}/history`).set(auth).expect(200)
+      ).body as { title: string; changes: { before: string; after: string }[] }[];
+      expect(history.find((e) => e.title === 'E-mail de login alterado')?.changes).toEqual([
+        { label: 'E-mail de login', before: old, after: next },
+      ]);
+    });
+
+    it('senha temporária gerada pelo RH fica no histórico', async () => {
+      const { auth, companyId, unitA } = await scenario();
+      const employee = await createEmployee(prisma, companyId, { unitId: unitA.id });
+      await http()
+        .post(`/api/v1/employees/${employee.id}/account`)
+        .set(auth)
+        .send({ email: `temporaria-${randomUUID().slice(0, 8)}@exemplo.com.br` })
+        .expect(201);
+      await http()
+        .post(`/api/v1/employees/${employee.id}/account/temporary-password`)
+        .set(auth)
+        .expect(201);
+      const history = (
+        await http().get(`/api/v1/employees/${employee.id}/history`).set(auth).expect(200)
+      ).body as { title: string; description: string | null }[];
+      const event = history.find((e) => e.title === 'Senha temporária gerada');
+      expect(event?.description).toMatch(/^Login: temporaria-/);
     });
   });
 
