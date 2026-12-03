@@ -116,6 +116,9 @@ describe('Funcionários', () => {
       http.get(`${API}/employees`, () =>
         HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 100 }),
       ),
+      http.get(`${API}/employees/:id/account`, () =>
+        HttpResponse.json({ email: 'fabio@exemplo.com.br' }),
+      ),
       http.post(`${API}/employees/:id/account/reset-link`, () =>
         HttpResponse.json({ email: 'fabio@exemplo.com.br' }, { status: 201 }),
       ),
@@ -134,9 +137,41 @@ describe('Funcionários', () => {
     renderApp(`/pessoas/${employee().id}?aba=acesso`);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Reenviar link por e-mail' }));
-    expect(await screen.findByText('fabio@exemplo.com.br')).toBeInTheDocument();
+    expect(await screen.findByText(/Link enviado para/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Gerar senha temporária' }));
     expect(await screen.findByText('Nw4bZq8kTr2m')).toBeInTheDocument();
+  });
+
+  it('com conta criada, troca o e-mail de login', async () => {
+    const withAccount = { ...employee(), userId: TEST_USER.id };
+    let sent: unknown;
+    server.use(
+      ...sessionHandlers(['employees:read', 'employees:manage']),
+      http.get(`${API}/employees/:id`, () => HttpResponse.json(withAccount)),
+      http.get(`${API}/units`, () => HttpResponse.json([])),
+      http.get(`${API}/departments`, () => HttpResponse.json([])),
+      http.get(`${API}/positions`, () => HttpResponse.json([])),
+      http.get(`${API}/unions`, () => HttpResponse.json([])),
+      http.get(`${API}/employees`, () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 100 }),
+      ),
+      http.get(`${API}/employees/:id/account`, () =>
+        HttpResponse.json({ email: 'fabio@exemplo.com.br' }),
+      ),
+      http.put(`${API}/employees/:id/account/email`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ email: 'fabio.novo@exemplo.com.br' });
+      }),
+    );
+    renderApp(`/pessoas/${employee().id}?aba=acesso`);
+    const user = userEvent.setup();
+    expect(await screen.findByText('fabio@exemplo.com.br')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Alterar e-mail' }));
+    const input = screen.getByLabelText('Novo e-mail de login');
+    await user.clear(input);
+    await user.type(input, 'fabio.novo@exemplo.com.br');
+    await user.click(screen.getByRole('button', { name: 'Salvar e-mail' }));
+    await waitFor(() => expect(sent).toEqual({ email: 'fabio.novo@exemplo.com.br' }));
   });
 });
 

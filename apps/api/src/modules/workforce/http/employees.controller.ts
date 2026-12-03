@@ -9,6 +9,8 @@ import {
   type SentResetLink,
   sentResetLinkSchema,
   type Employee,
+  type EmployeeAccount,
+  employeeAccountSchema,
   type EmployeeImportReport,
   employeeImportReportSchema,
   employeeImportRequestSchema,
@@ -161,6 +163,29 @@ export class EmployeesController {
     @Access() grant: AccessGrant,
   ): Promise<SentResetLink> {
     return this.employees.sendAccountResetLink(id, grant);
+  }
+
+  @Get(':id/account')
+  @RequirePermission('employees:read')
+  @ApiOperation({ summary: 'E-mail de login da conta do funcionário' })
+  @ZodResponse(HttpStatus.OK, employeeAccountSchema)
+  account(
+    @ZodParam('id', idParam) id: string,
+    @Access() grant: AccessGrant,
+  ): Promise<EmployeeAccount> {
+    return this.employees.account(id, grant);
+  }
+
+  @Put(':id/account/email')
+  @RequirePermission('employees:manage')
+  @ApiOperation({ summary: 'Troca o e-mail de login (registrado no histórico)' })
+  @ZodResponse(HttpStatus.OK, employeeAccountSchema)
+  changeAccountEmail(
+    @ZodParam('id', idParam) id: string,
+    @ZodBody(createAccountInputSchema) body: z.output<typeof createAccountInputSchema>,
+    @Access() grant: AccessGrant,
+  ): Promise<EmployeeAccount> {
+    return this.employees.changeAccountEmail(id, body.email, grant);
   }
 }
 

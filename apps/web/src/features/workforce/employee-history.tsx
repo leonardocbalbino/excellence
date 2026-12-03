@@ -27,6 +27,7 @@ const KIND: Record<EmployeeHistoryKind, { icon: LucideIcon; group: Exclude<Group
   record_created: { icon: UserPlusIcon, group: 'record' },
   record_updated: { icon: PencilIcon, group: 'record' },
   account_created: { icon: KeyRoundIcon, group: 'record' },
+  account_updated: { icon: KeyRoundIcon, group: 'record' },
   schedule_assigned: { icon: CalendarRangeIcon, group: 'schedule' },
   schedule_unassigned: { icon: CalendarRangeIcon, group: 'schedule' },
   benefit_assigned: { icon: GiftIcon, group: 'benefit' },

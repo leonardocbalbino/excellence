@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import {
   type CreatedAccount,
   type Employee,
+  type EmployeeAccount,
   type employeeInputSchema,
   type employeeListQuerySchema,
   type EmployeePage,
@@ -363,13 +364,80 @@ export class EmployeesService {
   /** Gera nova senha temporária para a conta do funcionário (exibida uma vez). */
   async resetAccountPassword(id: string, grant: AccessGrant): Promise<CreatedAccount> {
     const userId = await this.accountOf(id, grant);
-    return this.passwordReset.temporaryPasswordByAdmin(userId, grant.userId);
+    const account = await this.passwordReset.temporaryPasswordByAdmin(userId, grant.userId);
+    await this.audit.record({
+      action: 'employee.account_password_reset',
+      resourceType: 'employee',
+      resourceId: id,
+      metadata: { userId, method: 'temporary_password', email: account.email },
+    });
+    return account;
   }
 
   /** Manda por e-mail o link para o funcionário criar uma senha nova (vale 24 h). */
   async sendAccountResetLink(id: string, grant: AccessGrant): Promise<SentResetLink> {
     const userId = await this.accountOf(id, grant);
-    return this.passwordReset.sendByAdmin(userId, grant.userId);
+    const sent = await this.passwordReset.sendByAdmin(userId, grant.userId);
+    await this.audit.record({
+      action: 'employee.account_password_reset',
+      resourceType: 'employee',
+      resourceId: id,
+      metadata: { userId, method: 'email_link', email: sent.email },
+    });
+    return sent;
+  }
+
+  /** E-mail de login atual da conta do funcionário. */
+  async account(id: string, grant: AccessGrant): Promise<EmployeeAccount> {
+    const userId = await this.accountOf(id, grant);
+    const user = await this.db.client.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { email: true },
+    });
+    return { email: user.email };
+  }
+
+  /**
+   * Troca o e-mail de login. Links de senha pendentes (mandados para o e-mail antigo) deixam
+   * de valer. Se o e-mail de contato do cadastro era o mesmo do login, acompanha a troca.
+   * Tudo fica no histórico do funcionário, com o antes e o depois.
+   */
+  async changeAccountEmail(
+    id: string,
+    email: string,
+    grant: AccessGrant,
+  ): Promise<EmployeeAccount> {
+    const employee = await this.get(id, grant);
+    const userId = await this.accountOf(id, grant);
+    const user = await this.db.client.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { email: true },
+    });
+    if (user.email === email) return { email };
+    // E-mail de login é único no sistema todo (ADR 0006).
+    if ((await this.prisma.user.count({ where: { email, id: { not: userId } } })) > 0) {
+      throw duplicated('email', 'Este e-mail já é usado por outra conta.');
+    }
+    const syncContact = employee.email?.toLowerCase() === user.email.toLowerCase();
+
+    await this.db.client.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { email } });
+      await tx.passwordResetToken.updateMany({
+        where: { userId, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (syncContact) await tx.employee.update({ where: { id }, data: { email } });
+      await this.audit.record(
+        {
+          action: 'employee.account_email_changed',
+          resourceType: 'employee',
+          resourceId: id,
+          metadata: { userId, before: user.email, after: email, contactEmailUpdated: syncContact },
+        },
+        tx,
+      );
+    });
+    return { email };
   }
 
   private async accountOf(id: string, grant: AccessGrant): Promise<string> {

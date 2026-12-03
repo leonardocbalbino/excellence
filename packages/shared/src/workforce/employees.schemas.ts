@@ -103,6 +103,10 @@ export type CreatedAccount = z.infer<typeof createdAccountSchema>;
 export const sentResetLinkSchema = z.object({ email: z.string() });
 export type SentResetLink = z.infer<typeof sentResetLinkSchema>;
 
+/** Conta de acesso do funcionário: o e-mail de login atual. */
+export const employeeAccountSchema = z.object({ email: z.string() });
+export type EmployeeAccount = z.infer<typeof employeeAccountSchema>;
+
 // ─── Importação por planilha ──────────────────────────────────────────────────────
 
 /**
@@ -165,6 +169,7 @@ export const employeeHistoryKindSchema = z.enum([
   'record_created',
   'record_updated',
   'account_created',
+  'account_updated',
   'schedule_assigned',
   'schedule_unassigned',
   'benefit_assigned',
