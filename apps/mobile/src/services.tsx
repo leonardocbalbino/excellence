@@ -29,6 +29,7 @@ export function createServices(): Services {
   const api = createApiClient({
     baseUrl: apiUrl(),
     clientName: 'mobile',
+    clientVersion: Constants.expoConfig?.version,
     getAccessToken: () => holder.session?.accessToken() ?? null,
     refreshSession: () => holder.session?.refresh() ?? Promise.resolve(false),
   });

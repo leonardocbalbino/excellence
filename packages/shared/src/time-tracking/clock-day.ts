@@ -111,8 +111,8 @@ export function expectedBreakEnd(input: {
 export const CLOCK_PHOTO_HINT = 'Tire a foto do local de trabalho ou uma selfie.';
 
 /**
- * Minutos de atraso da entrada feita em `at`, ou 0 (no horário, dentro da tolerância, ou
- * sem prazo). `lateAfter` é o início do turno mais a tolerância (ver `ClockDay`).
+ * Minutos de atraso da marcação feita em `at`, ou 0 (no horário, dentro da tolerância, ou
+ * sem prazo). `lateAfter` é o horário de referência mais a tolerância (ver `ClockDay`).
  */
 export function lateMinutesAt(lateAfter: string | null, at: Date): number {
   if (!lateAfter) return 0;
@@ -141,9 +141,10 @@ export const clockDaySchema = z.object({
   /** Foto obrigatória na marcação: só na unidade sem cerca (com cerca, a foto não aparece). */
   photoRequired: z.boolean().default(false),
   /**
-   * A próxima marcação é a entrada e, depois deste instante (início do turno mais a
-   * tolerância), ela exige o motivo do atraso. null: não é a entrada, sem turno, ou a empresa
-   * não exige o motivo.
+   * Depois deste instante, a próxima marcação exige o motivo do atraso: na entrada, o início
+   * do turno mais a tolerância; na volta do intervalo, a saída para o intervalo mais a duração
+   * do intervalo e a tolerância. null: próxima é uma saída, sem escala/turno, ou a empresa não
+   * exige o motivo.
    */
   lateAfter: z.iso.datetime({ offset: true }).nullable().default(null),
   lateToleranceMinutes: z.number().int().default(10),
