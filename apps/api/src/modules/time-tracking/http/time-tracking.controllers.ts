@@ -47,6 +47,8 @@ function clientOf(req: Request): ClientInfo {
     ip: req.ip ?? null,
     userAgent: req.headers['user-agent'] ?? null,
     source: req.headers['x-client'] === 'mobile' ? 'mobile' : 'web',
+    appVersion:
+      typeof req.headers['x-client-version'] === 'string' ? req.headers['x-client-version'] : null,
   };
 }
 

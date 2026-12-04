@@ -58,7 +58,7 @@ function useNow(): Date {
  * marcação fica no aparelho com o horário em que foi feita e é enviada depois (sinalizada
  * como offline, até 72 h). Com a localização exigida, sem GPS não registra. A foto segue a
  * cerca do posto: sem cerca, é obrigatória (do local ou selfie); com cerca, não aparece. A
- * entrada depois da tolerância pede o motivo do atraso.
+ * entrada ou a volta do intervalo depois da tolerância pede o motivo do atraso.
  */
 export default function ClockScreen() {
   const api = useApi();
@@ -105,8 +105,9 @@ export default function ClockScreen() {
     : null;
   const shift = day.data?.planned.shift ?? null;
   const returnAt = next === 'break_end' ? (day.data?.expectedBreakEnd ?? null) : null;
-  // Entrada depois do início do turno mais a tolerância: pede o motivo (marcação na fila conta).
-  const late = count === 0 ? lateMinutesAt(day.data?.lateAfter ?? null, now) : 0;
+  // Entrada ou volta do intervalo depois do horário mais a tolerância: pede o motivo. O prazo
+  // da API vale para a marcação seguinte às que ela já conhece; com marcação na fila, não.
+  const late = day.data && pendingQueue.length === 0 ? lateMinutesAt(day.data.lateAfter, now) : 0;
   const reasonMissing = late > 0 && lateReason.trim().length < 3;
   const offline = session.status === 'authenticated' && session.offline;
 
@@ -227,7 +228,7 @@ export default function ClockScreen() {
             />
             {reasonMissing ? (
               <Label tone="inverse" style={{ opacity: 0.85, fontSize: 13 }}>
-                Escreva o motivo do atraso para registrar a entrada.
+                Escreva o motivo do atraso para registrar o ponto.
               </Label>
             ) : null}
           </>

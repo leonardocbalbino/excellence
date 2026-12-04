@@ -70,8 +70,9 @@ export function ClockPage() {
   const attemptKey = useRef(randomId());
   // Foto pela cerca do posto: sem cerca, obrigatória; com cerca, não aparece.
   const useSelfie = day.data?.photoRequired ?? false;
-  // Entrada depois do início do turno mais a tolerância: pede o motivo do atraso.
-  const late = day.data?.next === 'entry' ? lateMinutesAt(day.data.lateAfter, now) : 0;
+  // Entrada ou volta do intervalo depois do horário mais a tolerância: pede o motivo do atraso
+  // (a API só manda `lateAfter` quando a próxima marcação tem horário de referência).
+  const late = day.data ? lateMinutesAt(day.data.lateAfter, now) : 0;
   const reasonMissing = late > 0 && lateReason.trim().length < 3;
 
   const clock = useMutation({

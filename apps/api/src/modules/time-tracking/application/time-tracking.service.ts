@@ -43,6 +43,8 @@ export interface ClientInfo {
   ip: string | null;
   userAgent: string | null;
   source: 'web' | 'mobile';
+  /** Versão do app (X-Client-Version); null no web e no app até a 1.0.1. */
+  appVersion?: string | null;
 }
 
 const ENTRY_SELECT = {
@@ -183,16 +185,20 @@ export class TimeTrackingService {
         CLOCK_BLOCK_MESSAGES[blocked],
       );
     }
-    // Entrada atrasada (P-031): pelo mesmo horário da folga (sem conexão, o do aparelho).
+    // Marcação atrasada (P-031), na entrada ou na volta do intervalo: pelo mesmo horário da
+    // folga (sem conexão, o do aparelho).
     const late = lateMinutesAt(entryLateAfter(day, settings), official.recordedAt ?? new Date());
-    // O app até a versão 1.0 (8) não conhece o campo e não o envia: segue aceito até atualizar.
-    // O web e o app novo sempre enviam `lateReason` (null quando não há atraso).
-    const knowsLateReason = client.source === 'web' || input.lateReason !== undefined;
-    if (late > 0 && !input.lateReason && knowsLateReason) {
+    // O app até a versão 1.0 (8) não conhece o campo e não o envia; o app até a 1.0.1 só pede
+    // o motivo na entrada (e não manda a versão). Seguem aceitos até atualizar. A marcação
+    // feita sem conexão já aconteceu: entra mesmo sem o motivo, para não se perder.
+    const knowsLateReason =
+      client.source === 'web' ||
+      (input.lateReason !== undefined && (day.entries.length === 0 || !!client.appVersion));
+    if (late > 0 && !input.lateReason && knowsLateReason && !official.offline) {
       throw fail(
         ProblemType.ClockLateReasonRequired,
         HttpStatus.UNPROCESSABLE_ENTITY,
-        `Entrada com ${String(late)} min de atraso. Informe o motivo para registrar.`,
+        `${day.entries.length === 0 ? 'Entrada' : 'Volta do intervalo'} com ${String(late)} min de atraso. Informe o motivo para registrar.`,
       );
     }
 
@@ -219,8 +225,8 @@ export class TimeTrackingService {
         distanceMeters: fence.distanceMeters,
         geofenceStatus: fence.status,
         selfieFileId: input.selfieFileId ?? null,
-        // Só na entrada: nas outras marcações o motivo não se aplica.
-        lateReason: day.entries.length === 0 ? (input.lateReason ?? null) : null,
+        // Só na marcação atrasada (entrada ou volta do intervalo).
+        lateReason: late > 0 ? (input.lateReason ?? null) : null,
         source: official.offline ? OFFLINE_SOURCE : client.source,
         ipAddress: client.ip,
         userAgent: client.userAgent,
@@ -731,18 +737,36 @@ export class TimeTrackingService {
 }
 
 /**
- * Instante a partir do qual a entrada do dia é atraso (início do turno mais a tolerância), em
- * ISO; null quando a próxima marcação não é a entrada, não há turno ou a empresa não exige o
- * motivo.
+ * Instante a partir do qual a próxima marcação é atraso, em ISO, já com a tolerância:
+ * - entrada do dia: início do turno;
+ * - volta do intervalo (empresa que marca o intervalo): saída para o intervalo mais a duração
+ *   do intervalo do turno.
+ * null quando a próxima marcação é uma saída, não há turno (sem escala não há horário de
+ * referência) ou a empresa não exige o motivo.
  */
 function entryLateAfter(
-  day: { workDate: string; timezone: string; planned: PlannedDay; entries: readonly unknown[] },
+  day: {
+    workDate: string;
+    timezone: string;
+    planned: PlannedDay;
+    entries: readonly { localTime: string; nextDay: boolean }[];
+  },
   settings: ClockSettings,
 ): string | null {
   const shift = day.planned.shift;
-  if (!settings.lateReasonRequired || !shift || day.entries.length > 0) return null;
-  const start = fromZoned(day.workDate, shift.start, day.timezone);
-  return new Date(start.getTime() + settings.lateToleranceMinutes * 60_000).toISOString();
+  if (!settings.lateReasonRequired || !shift) return null;
+  const tolerance = settings.lateToleranceMinutes * 60_000;
+  if (day.entries.length === 0) {
+    const start = fromZoned(day.workDate, shift.start, day.timezone);
+    return new Date(start.getTime() + tolerance).toISOString();
+  }
+  const breakStart = day.entries[1];
+  if (day.entries.length === 2 && settings.breakPunches && breakStart && shift.breakMinutes > 0) {
+    const date = breakStart.nextDay ? addDays(day.workDate, 1) : day.workDate;
+    const out = fromZoned(date, breakStart.localTime, day.timezone);
+    return new Date(out.getTime() + shift.breakMinutes * 60_000 + tolerance).toISOString();
+  }
+  return null;
 }
 
 /** HH:MM:SS no fuso (o comprovante mostra os segundos). */

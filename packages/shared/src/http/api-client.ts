@@ -233,6 +233,8 @@ export interface ApiClientOptions {
   fetch?: typeof fetch;
   /** Origem registrada nas marcações de ponto. */
   clientName?: 'web' | 'mobile';
+  /** Versão do app (X-Client-Version): a API libera regras novas só para quem as conhece. */
+  clientVersion?: string;
   /** "include" no web, para o cookie httpOnly do refresh token. */
   credentials?: RequestCredentials;
 }
@@ -280,6 +282,7 @@ export function createApiClient(options: ApiClientOptions) {
       const headers: Record<string, string> = { Accept: 'application/json' };
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       if (options.clientName) headers['X-Client'] = options.clientName;
+      if (options.clientVersion) headers['X-Client-Version'] = options.clientVersion;
       Object.assign(headers, opts.headers);
       if (token) headers.Authorization = `Bearer ${token}`;
       return doFetch(relative, {
