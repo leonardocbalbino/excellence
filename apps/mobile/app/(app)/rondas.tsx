@@ -8,7 +8,7 @@ import {
 } from '@excellence/shared';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { QrScanner, type ScanFeedback } from '@/camera';
@@ -198,6 +198,20 @@ function RunInProgress({
   );
   const needsQr = modeNeedsQr(run.checkinMode);
   const needsPhoto = modeNeedsPhoto(run.checkinMode);
+  // Pontos na fila (sem sinal): pelo QR lido ou pelo ponto escolhido na foto.
+  const pendingPoints = queued
+    .filter((q) => q.status === 'pending')
+    .map((q) => q.input.pointId ?? parsePatrolCode(q.input.code ?? '')?.pointId ?? null)
+    .filter((id): id is string => id !== null);
+  // Quando a fila envia um ponto guardado sem sinal, busca a ronda de novo: sem isso o ponto
+  // saía da fila mas a tela seguia mostrando-o como "próximo".
+  const sentCount = useRef(queued.length);
+  useEffect(() => {
+    if (queued.length < sentCount.current) {
+      void queryClient.invalidateQueries({ queryKey: myPatrolsKey });
+    }
+    sentCount.current = queued.length;
+  }, [queued.length, queryClient]);
   const [scanning, setScanning] = useState(needsQr);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -215,6 +229,14 @@ function RunInProgress({
   /** QR lido: registra; na rota com foto, abre a câmera antes. */
   const onCode = async (code: string) => {
     if (busy) return;
+    const pointId = parsePatrolCode(code)?.pointId ?? null;
+    if (pointId && pendingPoints.includes(pointId)) {
+      setMessage({
+        tone: 'info',
+        text: 'Este ponto já está guardado no celular e será enviado quando o sinal voltar.',
+      });
+      return;
+    }
     if (!needsPhoto) {
       await register({ code }, null);
       return;
@@ -302,6 +324,17 @@ function RunInProgress({
     setMessage(null);
     try {
       if (userId) await offlineQueue.flush(api, userId);
+      // Ponto guardado sem sinal que ainda não subiu: concluir agora o deixaria de fora.
+      const left = offlineQueue
+        .getItems()
+        .filter((i) => i.kind === 'checkin' && i.runId === run.id && i.status === 'pending').length;
+      if (left > 0) {
+        setMessage({
+          tone: 'warning',
+          text: `Ainda há ${String(left)} ponto(s) guardado(s) sem sinal. Vá para um lugar com internet e toque em Concluir ronda de novo.`,
+        });
+        return;
+      }
       const next = await api.patrols.finish(run.id, { note: note.trim() || null });
       haptics.success();
       onConcluded(next);
@@ -318,11 +351,6 @@ function RunInProgress({
     }
   };
 
-  // Pontos na fila (sem sinal): pelo QR lido ou pelo ponto escolhido na foto.
-  const pendingPoints = queued
-    .filter((q) => q.status === 'pending')
-    .map((q) => q.input.pointId ?? parsePatrolCode(q.input.code ?? '')?.pointId ?? null)
-    .filter((id): id is string => id !== null);
   const done = run.checked + pendingPoints.length;
   const nextToPhoto = run.points.find((p) => !p.checkin && !pendingPoints.includes(p.id)) ?? null;
   // A rota pode exigir só parte dos pontos (mínimo); abaixo dele, encerrar pede o motivo.

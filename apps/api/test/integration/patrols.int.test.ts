@@ -189,8 +189,12 @@ describe('Rondas (integração)', () => {
     expect(afterPatio.points[1]?.checkin?.outOfOrder).toBe(true);
     expect(afterPatio.nextPoint?.name).toBe('Portão');
 
-    const repeated = await checkin(guardAuth, run.id, patio.code).expect(409);
-    expect(problemOf(repeated.body).type).toBe(ProblemType.PatrolPointAlreadyChecked);
+    // Ler de novo um ponto já registrado (ex.: o envio sem sinal chegou antes) não é erro:
+    // devolve a ronda como está, sem duplicar.
+    const repeated = patrolRunSchema.parse(
+      (await checkin(guardAuth, run.id, patio.code).expect(201)).body,
+    );
+    expect(repeated).toMatchObject({ checked: 1, nextPoint: { name: 'Portão' } });
 
     await checkin(guardAuth, run.id, portao.code).expect(201);
     const done = patrolRunSchema.parse(
