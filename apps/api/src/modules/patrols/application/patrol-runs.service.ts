@@ -302,7 +302,11 @@ export class PatrolRunsService {
       throw invalidCode('QR code desatualizado ou inválido. Avise a gestão para reimprimir.');
     }
     const checked = new Set(run.checkins.map((c) => c.pointId));
-    if (checked.has(pointId)) throw alreadyChecked();
+    // Ponto já registrado (o envio guardado sem sinal chegou antes, ou leu de novo): responde
+    // com a ronda atual em vez de erro, para o app se atualizar e seguir.
+    if (checked.has(pointId)) {
+      return this.toRun(await this.load(run.id), await this.company.timezone());
+    }
     if (needsPhoto) {
       if (!input.photoFileId) {
         throw problem(
@@ -408,8 +412,8 @@ export class PatrolRunsService {
         }
       });
     } catch (error) {
-      if (isUniqueViolation(error)) throw alreadyChecked();
-      throw error;
+      // Dois envios do mesmo ponto ao mesmo tempo: o outro já gravou, vale a ronda atual.
+      if (!isUniqueViolation(error)) throw error;
     }
     return this.toRun(await this.load(run.id), await this.company.timezone());
   }
@@ -707,12 +711,4 @@ function runFinished(): ProblemException {
 
 function invalidCode(detail: string): ProblemException {
   return problem(ProblemType.PatrolInvalidCode, HttpStatus.UNPROCESSABLE_ENTITY, detail);
-}
-
-function alreadyChecked(): ProblemException {
-  return problem(
-    ProblemType.PatrolPointAlreadyChecked,
-    HttpStatus.CONFLICT,
-    'Este ponto já foi registrado nesta ronda.',
-  );
 }
