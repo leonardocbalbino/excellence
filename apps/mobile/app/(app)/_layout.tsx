@@ -114,6 +114,7 @@ export default function AppLayout() {
       <Tabs.Screen name="comunicados" options={{ href: null }} />
       <Tabs.Screen name="perfil" options={{ href: null }} />
       <Tabs.Screen name="atendimento" options={{ href: null }} />
+      <Tabs.Screen name="acompanhar-rondas" options={{ href: null }} />
     </Tabs>
   );
 }
