@@ -12,7 +12,7 @@ import {
 } from '@/device';
 import { type PushStatus, pushStatus, registerForPush, unregisterPush } from '@/push';
 import { Avatar } from '@/avatar';
-import { conversationsUnreadKey, feedKey } from '@/query-keys';
+import { accessQueryKey, conversationsUnreadKey, feedKey } from '@/query-keys';
 import { useApi, useServices, useSession } from '@/services';
 import {
   Button,
@@ -68,7 +68,7 @@ function Item({
   );
 }
 
-/** Mais: espelho, comunicados, perfil, notificações, biometria e sair. */
+/** Mais: acompanhar rondas (quem tem permissão), espelho, comunicados, perfil, notificações, biometria e sair. */
 export default function MoreScreen() {
   const api = useApi();
   const c = useColors();
@@ -80,6 +80,8 @@ export default function MoreScreen() {
     queryKey: conversationsUnreadKey,
     queryFn: () => api.conversations.myUnread(),
   });
+  const access = useQuery({ queryKey: accessQueryKey, queryFn: () => api.access.mine() });
+  const canSupervisePatrols = access.data?.permissions.includes('patrols:read') ?? false;
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioOn, setBioOn] = useState(false);
   const [push, setPush] = useState<PushStatus | null>(null);
@@ -122,6 +124,17 @@ export default function MoreScreen() {
             </Text>
           </View>
         </Hero>
+      ) : null}
+
+      {canSupervisePatrols ? (
+        <Card index={1}>
+          <Item
+            label="Acompanhar rondas"
+            icon="shield-checkmark-outline"
+            to="/acompanhar-rondas"
+            last
+          />
+        </Card>
       ) : null}
 
       <Card index={1}>
