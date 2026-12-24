@@ -55,3 +55,16 @@ export function formatBRL(value: number | null | undefined): string {
 export function formatSignedMinutes(minutes: number): string {
   return minutes < 0 ? `-${formatMinutes(-minutes)}` : formatMinutes(minutes);
 }
+
+const dateTime = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const timeOnly = new Intl.DateTimeFormat('pt-BR', { timeStyle: 'medium' });
+
+/** Instante ISO no fuso do navegador: "24/12/2026, 14:30". */
+export function formatDateTime(iso: string): string {
+  return dateTime.format(new Date(iso));
+}
+
+/** Só a hora com segundos ("14:30:05"), para listas ao vivo. */
+export function formatTime(iso: string): string {
+  return timeOnly.format(new Date(iso));
+}

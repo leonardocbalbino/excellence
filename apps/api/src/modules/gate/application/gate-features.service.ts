@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
+  GATE_FEATURE_LABELS,
   GATE_FEATURES,
   type GateFeature,
   type GateUnit,
@@ -9,7 +10,8 @@ import { TenantPrismaService } from '../../../infrastructure/prisma/tenant-prism
 import { assertCompanyWide } from '../../access-control/application/access-rules';
 import type { AccessGrant } from '../../access-control/http/access.decorators';
 import { AuditService } from '../../audit/application/audit.service';
-import { assertUnitInScope, gateDisabled, gateScope } from './gate-scope';
+import { GateChanges } from './gate-changes';
+import { assertUnitInScope, featureDisabled, gateDisabled, gateScope } from './gate-scope';
 
 /** Ordem fixa do catálogo, para respostas estáveis. */
 function sorted(features: Iterable<GateFeature>): GateFeature[] {
@@ -26,6 +28,7 @@ export class GateFeaturesService {
   constructor(
     private readonly db: TenantPrismaService,
     private readonly audit: AuditService,
+    private readonly changes: GateChanges,
   ) {}
 
   async enabled(unitId: string): Promise<GateFeature[]> {
@@ -77,6 +80,7 @@ export class GateFeaturesService {
         tx,
       );
     });
+    this.changes.unitChanged(unitId);
     return { unitId, enabled: next };
   }
 
@@ -85,6 +89,15 @@ export class GateFeaturesService {
     assertUnitInScope(grant, unitId);
     const count = await this.db.client.unitGateFeature.count({ where: { unitId } });
     if (count === 0) throw gateDisabled();
+  }
+
+  /** Recusa usar uma função desligada no condomínio (mesmo com a permissão no perfil). */
+  async assertFeature(unitId: string, feature: GateFeature): Promise<void> {
+    const row = await this.db.client.unitGateFeature.findUnique({
+      where: { unitId_feature: { unitId, feature } },
+      select: { feature: true },
+    });
+    if (!row) throw featureDisabled(GATE_FEATURE_LABELS[feature]);
   }
 
   /** Condomínios com portaria no escopo de quem consulta, com os totais de cada um. */

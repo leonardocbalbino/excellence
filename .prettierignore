@@ -5,3 +5,4 @@ coverage
 apps/api/src/generated
 playwright-report
 test-results
+apps/agent/package-lock.json

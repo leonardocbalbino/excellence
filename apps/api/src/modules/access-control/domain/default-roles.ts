@@ -109,9 +109,9 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
     key: 'porter',
     name: 'Porteiro',
     description:
-      'Opera a portaria do condomínio onde trabalha: moradores, link do cadastro facial e acessos.',
+      'Opera a portaria do condomínio onde trabalha: moradores, link do cadastro facial, acessos e abertura de portões.',
     requiresMfa: false,
-    permissions: ['units:read', 'residents:read', 'residents:manage'],
+    permissions: ['units:read', 'residents:read', 'residents:manage', 'gate:read', 'gate:open'],
     // Só o posto do próprio cadastro de funcionário (ADR 0025).
     scopes: [{ type: 'own_unit' }],
     addToExistingCompanies: true,

@@ -17,6 +17,10 @@ export const FILE_PURPOSES = {
   patrol_photo: { contentTypes: IMAGES, maxBytes: 10 * MB },
   document: { contentTypes: ['application/pdf'], maxBytes: 20 * MB },
   conversation_attachment: { contentTypes: ['application/pdf', ...IMAGES], maxBytes: 10 * MB },
+  /** Rosto enviado pelo link do cadastro facial (vai para os leitores da portaria). */
+  gate_face: { contentTypes: ['image/jpeg'], maxBytes: 400 * 1024 },
+  /** Foto do momento do acesso, tirada pelo leitor da portaria. */
+  gate_snapshot: { contentTypes: ['image/jpeg'], maxBytes: 2 * MB },
   spreadsheet_import: {
     contentTypes: ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
     maxBytes: 10 * MB,

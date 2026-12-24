@@ -45,3 +45,30 @@ export function gateDisabled(): ProblemException {
     detail: 'A portaria não está ligada neste condomínio. Peça ao administrador para ligar.',
   });
 }
+
+export function featureDisabled(label: string): ProblemException {
+  return new ProblemException({
+    type: ProblemType.GateFeatureDisabled,
+    title: 'Forbidden',
+    status: HttpStatus.FORBIDDEN,
+    detail: `A função "${label}" não está ligada neste condomínio.`,
+  });
+}
+
+export function agentOffline(detail: string): ProblemException {
+  return new ProblemException({
+    type: ProblemType.GateAgentOffline,
+    title: 'Conflict',
+    status: HttpStatus.CONFLICT,
+    detail,
+  });
+}
+
+export function deviceFailed(detail: string): ProblemException {
+  return new ProblemException({
+    type: ProblemType.GateDeviceFailed,
+    title: 'Bad Gateway',
+    status: HttpStatus.BAD_GATEWAY,
+    detail,
+  });
+}

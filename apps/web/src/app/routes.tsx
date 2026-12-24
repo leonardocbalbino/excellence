@@ -71,6 +71,13 @@ export const routes: RouteObject[] = [
       async () => (await import('@/features/auth/password-recovery-pages')).ResetPasswordPage,
     ),
   },
+  // Pública: link do cadastro facial enviado pela portaria (o código é a credencial).
+  {
+    path: '/f/:code',
+    lazy: lazyPage(
+      async () => (await import('@/features/gate/face-enrollment-page')).FaceEnrollmentPage,
+    ),
+  },
   {
     element: <RequireAuth />,
     children: [
@@ -202,6 +209,16 @@ export const routes: RouteObject[] = [
             'portaria/moradores',
             async () => (await import('@/features/gate/residents-page')).ResidentsPage,
             'residents:read',
+          ),
+          management(
+            'portaria/acessos',
+            async () => (await import('@/features/gate/access-page')).AccessPage,
+            'gate:read',
+          ),
+          management(
+            'portaria/equipamentos',
+            async () => (await import('@/features/gate/equipment-page')).EquipmentPage,
+            'gate_devices:manage',
           ),
           management(
             'gestao/rondas',

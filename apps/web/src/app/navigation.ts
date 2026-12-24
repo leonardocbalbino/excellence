@@ -8,6 +8,8 @@ import {
   ClipboardCheckIcon,
   ClockIcon,
   DoorOpenIcon,
+  ScanFaceIcon,
+  ServerIcon,
   FileHeartIcon,
   HandshakeIcon,
   HomeIcon,
@@ -130,10 +132,22 @@ export const MANAGEMENT_NAV: readonly NavSection[] = [
     title: 'Portaria',
     items: [
       {
+        label: 'Acessos',
+        to: '/portaria/acessos',
+        icon: ScanFaceIcon,
+        permission: 'gate:read',
+      },
+      {
         label: 'Moradores e unidades',
         to: '/portaria/moradores',
         icon: DoorOpenIcon,
         permission: 'residents:read',
+      },
+      {
+        label: 'Equipamentos',
+        to: '/portaria/equipamentos',
+        icon: ServerIcon,
+        permission: 'gate_devices:manage',
       },
     ],
   },

@@ -82,6 +82,10 @@ model Company {
   unitGateFeatures     UnitGateFeature[]
   residences           Residence[]
   residents            Resident[]
+  gateAgents           GateAgent[]
+  accessPoints         AccessPoint[]
+  accessEvents         AccessEvent[]
+  gateEnrollmentLinks  GateEnrollmentLink[]
 
   @@map("companies")
 }
@@ -125,6 +129,7 @@ model User {
   announcementReads    AnnouncementRead[]
   pushDevices          PushDevice[]
   avatarFile           StoredFile?           @relation("UserAvatar", fields: [avatarFileId, companyId], references: [id, companyId], onDelete: Restrict)
+  openedAccessEvents   AccessEvent[]         @relation("AccessEventOpenedBy")
   conversationMessages ConversationMessage[]
   resolvedOccurrences  PatrolOccurrence[]    @relation("OccurrenceResolver")
 
@@ -357,6 +362,8 @@ model StoredFile {
   conversationMessages ConversationMessage[]
   patrolOccurrences    PatrolOccurrence[]
   patrolRunPhotos      PatrolRunPhoto[]
+  residentFaces        Resident[]            @relation("ResidentFace")
+  accessEventSnapshots AccessEvent[]         @relation("AccessEventSnapshot")
 
   @@unique([id, companyId])
   @@index([companyId, status])
@@ -390,23 +397,27 @@ model Unit {
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company           Company            @relation(fields: [companyId], references: [id])
-  departments       Department[]
-  employees         Employee[]
-  roleScopes        RoleScope[]
-  holidays          Holiday[]
-  timeEntries       TimeEntry[]
-  announcements     AnnouncementUnit[]
-  patrolPoints      PatrolPoint[]
-  patrolRoutes      PatrolRoute[]
-  patrolRuns        PatrolRun[]
-  shifts            Shift[]
-  workSchedules     WorkSchedule[]
-  scheduleRates     ScheduleRate[]
-  patrolOccurrences PatrolOccurrence[]
-  gateFeatures      UnitGateFeature[]
-  residences        Residence[]
-  residents         Resident[]
+  company             Company              @relation(fields: [companyId], references: [id])
+  departments         Department[]
+  employees           Employee[]
+  roleScopes          RoleScope[]
+  holidays            Holiday[]
+  timeEntries         TimeEntry[]
+  announcements       AnnouncementUnit[]
+  patrolPoints        PatrolPoint[]
+  patrolRoutes        PatrolRoute[]
+  patrolRuns          PatrolRun[]
+  shifts              Shift[]
+  workSchedules       WorkSchedule[]
+  scheduleRates       ScheduleRate[]
+  patrolOccurrences   PatrolOccurrence[]
+  gateFeatures        UnitGateFeature[]
+  residences          Residence[]
+  residents           Resident[]
+  gateAgents          GateAgent[]
+  accessPoints        AccessPoint[]
+  accessEvents        AccessEvent[]
+  gateEnrollmentLinks GateEnrollmentLink[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -1614,27 +1625,190 @@ model Residence {
 
 /// Pessoa do condomínio: morador, dependente, prestador ou funcionário do condomínio.
 model Resident {
-  id          String       @id @default(uuid(7)) @db.Uuid
-  companyId   String       @map("company_id") @db.Uuid
-  unitId      String       @map("unit_id") @db.Uuid
-  residenceId String?      @map("residence_id") @db.Uuid
-  name        String
-  kind        ResidentKind
-  document    String?
-  phone       String?
-  email       String?      @db.Citext
-  birthDate   DateTime?    @map("birth_date") @db.Date
-  notes       String?
-  isActive    Boolean      @default(true) @map("is_active")
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id            String       @id @default(uuid(7)) @db.Uuid
+  companyId     String       @map("company_id") @db.Uuid
+  unitId        String       @map("unit_id") @db.Uuid
+  residenceId   String?      @map("residence_id") @db.Uuid
+  name          String
+  kind          ResidentKind
+  document      String?
+  phone         String?
+  email         String?      @db.Citext
+  birthDate     DateTime?    @map("birth_date") @db.Date
+  notes         String?
+  isActive      Boolean      @default(true) @map("is_active")
+  // UserID gravado nos leitores ("1" + 7 dígitos; visitantes e veículos usam outro prefixo).
+  deviceCode    String       @map("device_code")
+  // Rosto enviado pelo link (ADR 0026); o hash muda a cada foto nova e avisa o agente.
+  faceFileId    String?      @map("face_file_id") @db.Uuid
+  faceHash      String?      @map("face_hash")
+  faceUpdatedAt DateTime?    @map("face_updated_at") @db.Timestamptz(6)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company   Company    @relation(fields: [companyId], references: [id])
-  unit      Unit       @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
-  residence Residence? @relation(fields: [residenceId, companyId], references: [id, companyId], onDelete: Restrict)
+  company         Company              @relation(fields: [companyId], references: [id])
+  unit            Unit                 @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
+  residence       Residence?           @relation(fields: [residenceId, companyId], references: [id, companyId], onDelete: Restrict)
+  faceFile        StoredFile?          @relation("ResidentFace", fields: [faceFileId, companyId], references: [id, companyId], onDelete: Restrict)
+  accessEvents    AccessEvent[]
+  enrollmentLinks GateEnrollmentLink[]
 
+  @@unique([unitId, deviceCode])
   @@unique([id, companyId])
   @@index([unitId, name])
   @@index([residenceId])
   @@map("residents")
+}
+
+// ─── Portaria: equipamentos, eventos e cadastro por link (ADR 0026) ──────────────────
+
+enum AccessDriver {
+  intelbras
+  simulator
+
+  @@map("access_driver")
+}
+
+enum AccessEventResult {
+  granted
+  denied
+  info
+  error
+
+  @@map("access_event_result")
+}
+
+enum AccessMethod {
+  face
+  card
+  password
+  fingerprint
+  remote
+  button
+  qr
+  other
+
+  @@map("access_method")
+}
+
+enum EnrollmentPurpose {
+  face
+
+  @@map("enrollment_purpose")
+}
+
+/// Agente local (mini PC no condomínio). Autentica com "agt_<id>.<segredo>"; só o hash do
+/// segredo fica gravado.
+model GateAgent {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  unitId     String    @map("unit_id") @db.Uuid
+  name       String
+  tokenHash  String    @unique @map("token_hash")
+  version    String?
+  hostname   String?
+  lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(6)
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company      Company       @relation(fields: [companyId], references: [id])
+  unit         Unit          @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
+  accessPoints AccessPoint[]
+
+  @@unique([id, companyId])
+  @@index([unitId])
+  @@map("gate_agents")
+}
+
+/// Leitor facial ou controladora ligada a um agente. A senha do equipamento fica cifrada.
+model AccessPoint {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  companyId      String       @map("company_id") @db.Uuid
+  unitId         String       @map("unit_id") @db.Uuid
+  agentId        String       @map("agent_id") @db.Uuid
+  name           String
+  driver         AccessDriver
+  host           String?
+  port           Int          @default(80)
+  username       String?
+  passwordSealed String?      @map("password_sealed")
+  door           Int          @default(1)
+  enabled        Boolean      @default(true)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company Company       @relation(fields: [companyId], references: [id])
+  unit    Unit          @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
+  agent   GateAgent     @relation(fields: [agentId, companyId], references: [id, companyId], onDelete: Restrict)
+  events  AccessEvent[]
+
+  @@unique([id, companyId])
+  @@index([unitId])
+  @@index([agentId])
+  @@map("access_points")
+}
+
+/// Acesso registrado por um leitor ou pela abertura remota. O id vem do agente: o reenvio
+/// da fila offline não duplica.
+model AccessEvent {
+  id             String            @id @db.Uuid
+  companyId      String            @map("company_id") @db.Uuid
+  unitId         String            @map("unit_id") @db.Uuid
+  accessPointId  String?           @map("access_point_id") @db.Uuid
+  residentId     String?           @map("resident_id") @db.Uuid
+  result         AccessEventResult
+  method         AccessMethod
+  // UserID informado pelo leitor (mesmo sem pessoa encontrada).
+  personCode     String?           @map("person_code")
+  detail         String?
+  snapshotFileId String?           @map("snapshot_file_id") @db.Uuid
+  // Usuário que abriu pela portaria remota.
+  openedBy       String?           @map("opened_by") @db.Uuid
+  occurredAt     DateTime          @map("occurred_at") @db.Timestamptz(6)
+  receivedAt     DateTime          @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  company      Company      @relation(fields: [companyId], references: [id])
+  unit         Unit         @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
+  // FK simples: excluir o leitor mantém o histórico, sem o vínculo.
+  accessPoint  AccessPoint? @relation(fields: [accessPointId], references: [id], onDelete: SetNull)
+  resident     Resident?    @relation(fields: [residentId, companyId], references: [id, companyId], onDelete: Restrict)
+  snapshotFile StoredFile?  @relation("AccessEventSnapshot", fields: [snapshotFileId, companyId], references: [id, companyId], onDelete: Restrict)
+  openedByUser User?        @relation("AccessEventOpenedBy", fields: [openedBy], references: [id], onDelete: Restrict)
+
+  @@index([unitId, occurredAt(sort: Desc)])
+  @@index([residentId, occurredAt(sort: Desc)])
+  @@index([accessPointId])
+  @@map("access_events")
+}
+
+/// Link de uso único do cadastro por link (selfie). Só o hash do código fica gravado.
+model GateEnrollmentLink {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  companyId      String            @map("company_id") @db.Uuid
+  unitId         String            @map("unit_id") @db.Uuid
+  residentId     String?           @map("resident_id") @db.Uuid
+  purpose        EnrollmentPurpose
+  tokenHash      String            @unique @map("token_hash")
+  // share (botão compartilhar) ou email.
+  channel        String
+  sentTo         String?           @map("sent_to") @db.Citext
+  expiresAt      DateTime          @map("expires_at") @db.Timestamptz(6)
+  usedAt         DateTime?         @map("used_at") @db.Timestamptz(6)
+  revokedAt      DateTime?         @map("revoked_at") @db.Timestamptz(6)
+  // Upload em andamento pela página pública (só este arquivo é aceito no envio).
+  pendingFileId  String?           @map("pending_file_id") @db.Uuid
+  consentVersion String?           @map("consent_version")
+  consentIp      String?           @map("consent_ip")
+  userAgent      String?           @map("user_agent")
+  createdBy      String            @map("created_by") @db.Uuid
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company  Company   @relation(fields: [companyId], references: [id])
+  unit     Unit      @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
+  resident Resident? @relation(fields: [residentId, companyId], references: [id, companyId], onDelete: Restrict)
+
+  @@index([residentId])
+  @@index([unitId])
+  @@map("gate_enrollment_links")
 }

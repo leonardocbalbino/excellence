@@ -107,6 +107,18 @@ export const PERMISSIONS = {
     description: 'Ver as unidades e as pessoas do condomínio (moradores, prestadores)',
     sensitive: false,
   },
+  'gate:read': {
+    description: 'Acompanhar a portaria: leitores, acessos e câmeras ao vivo',
+    sensitive: false,
+  },
+  'gate:open': {
+    description: 'Abrir portões e portas pela portaria remota',
+    sensitive: false,
+  },
+  'gate_devices:manage': {
+    description: 'Cadastrar agentes, leitores faciais e câmeras dos condomínios',
+    sensitive: false,
+  },
   'residents:manage': {
     description: 'Cadastrar unidades e pessoas do condomínio e enviar o link do cadastro facial',
     sensitive: false,

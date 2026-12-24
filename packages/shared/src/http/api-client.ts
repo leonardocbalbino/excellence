@@ -137,6 +137,28 @@ import {
   unitPatrolSummarySchema,
 } from '../patrols/patrols.schemas.js';
 import {
+  accessEventSchema,
+  type AccessEventListQuery,
+  accessEventListQuerySchema,
+  type AccessPointInput,
+  accessPointInputSchema,
+  accessPointSchema,
+  gateAgentInputSchema,
+  type GateAgentInput,
+  gateAgentSchema,
+  gateAgentTokenSchema,
+} from '../gate/devices.schemas.js';
+import {
+  type FaceLinkInput,
+  faceLinkInputSchema,
+  faceLinkSchema,
+  publicEnrollmentSchema,
+  type PublicFaceSubmit,
+  publicFaceSubmitSchema,
+  type PublicFaceUpload,
+  publicFaceUploadSchema,
+} from '../gate/enrollment.schemas.js';
+import {
   gateUnitSchema,
   type ResidenceInput,
   residenceInputSchema,
@@ -705,6 +727,92 @@ export function createApiClient(options: ApiClientOptions) {
           body: input,
           bodySchema: residentInputSchema,
           schema: residentSchema,
+        }),
+      /** Gera o link do cadastro facial (invalida o anterior) e envia por e-mail, se pedido. */
+      faceLink: (residentId: string, input: FaceLinkInput) =>
+        request('POST', `/residents/${encodeURIComponent(residentId)}/face-link`, {
+          body: input,
+          bodySchema: faceLinkInputSchema,
+          schema: faceLinkSchema,
+        }),
+      /** Apaga o rosto da pessoa (sai dos leitores na próxima sincronização). */
+      removeFace: (residentId: string) =>
+        request('DELETE', `/residents/${encodeURIComponent(residentId)}/face`),
+      facePhoto: (residentId: string) =>
+        request('GET', `/residents/${encodeURIComponent(residentId)}/face`, {
+          schema: downloadLinkSchema,
+        }),
+      agents: (unitId: string) =>
+        request('GET', `/units/${encodeURIComponent(unitId)}/gate-agents`, {
+          schema: z.array(gateAgentSchema),
+        }),
+      createAgent: (unitId: string, input: GateAgentInput) =>
+        request('POST', `/units/${encodeURIComponent(unitId)}/gate-agents`, {
+          body: input,
+          bodySchema: gateAgentInputSchema,
+          schema: gateAgentTokenSchema,
+        }),
+      updateAgent: (id: string, input: GateAgentInput) =>
+        request('PUT', `/gate-agents/${encodeURIComponent(id)}`, {
+          body: input,
+          bodySchema: gateAgentInputSchema,
+          schema: gateAgentSchema,
+        }),
+      rotateAgentToken: (id: string) =>
+        request('POST', `/gate-agents/${encodeURIComponent(id)}/token`, {
+          schema: gateAgentTokenSchema,
+        }),
+      removeAgent: (id: string) => request('DELETE', `/gate-agents/${encodeURIComponent(id)}`),
+      accessPoints: (unitId: string) =>
+        request('GET', `/units/${encodeURIComponent(unitId)}/access-points`, {
+          schema: z.array(accessPointSchema),
+        }),
+      createAccessPoint: (unitId: string, input: AccessPointInput) =>
+        request('POST', `/units/${encodeURIComponent(unitId)}/access-points`, {
+          body: input,
+          bodySchema: accessPointInputSchema,
+          schema: accessPointSchema,
+        }),
+      updateAccessPoint: (id: string, input: AccessPointInput) =>
+        request('PUT', `/access-points/${encodeURIComponent(id)}`, {
+          body: input,
+          bodySchema: accessPointInputSchema,
+          schema: accessPointSchema,
+        }),
+      removeAccessPoint: (id: string) =>
+        request('DELETE', `/access-points/${encodeURIComponent(id)}`),
+      resyncAccessPoint: (id: string) =>
+        request('POST', `/access-points/${encodeURIComponent(id)}/resync`),
+      /** Abre a porta ou o portão pela portaria remota; devolve o evento registrado. */
+      openAccessPoint: (id: string) =>
+        request('POST', `/access-points/${encodeURIComponent(id)}/open`, {
+          schema: accessEventSchema,
+        }),
+      events: (query: AccessEventListQuery) =>
+        request('GET', '/access-events', {
+          query: accessEventListQuerySchema.parse(query),
+          schema: z.array(accessEventSchema),
+        }),
+    },
+    /** Página pública do link de cadastro (sem login). */
+    enrollment: {
+      get: (code: string) =>
+        request('GET', `/public/enrollment/${encodeURIComponent(code)}`, {
+          schema: publicEnrollmentSchema,
+          retryOnUnauthorized: false,
+        }),
+      faceUpload: (code: string, input: PublicFaceUpload) =>
+        request('POST', `/public/enrollment/${encodeURIComponent(code)}/face-upload`, {
+          body: input,
+          bodySchema: publicFaceUploadSchema,
+          schema: uploadTicketSchema,
+          retryOnUnauthorized: false,
+        }),
+      submitFace: (code: string, input: PublicFaceSubmit) =>
+        request('POST', `/public/enrollment/${encodeURIComponent(code)}/face`, {
+          body: input,
+          bodySchema: publicFaceSubmitSchema,
+          retryOnUnauthorized: false,
         }),
     },
     shifts: unitCatalog('/shifts', shiftSchema, shiftInputSchema),

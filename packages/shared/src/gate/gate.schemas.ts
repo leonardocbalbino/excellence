@@ -152,6 +152,8 @@ export const residentSchema = z.object({
   notes: z.string().nullable(),
   isActive: z.boolean(),
   faceStatus: faceStatusSchema,
+  /** Quando o rosto foi enviado pelo link. */
+  faceUpdatedAt: isoInstant.nullable(),
   createdAt: isoInstant,
 });
 export type Resident = z.infer<typeof residentSchema>;

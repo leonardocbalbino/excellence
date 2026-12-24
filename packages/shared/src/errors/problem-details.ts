@@ -69,6 +69,13 @@ export const ProblemType = {
   PatrolPointTooFar: 'urn:excellence:problem:patrol-point-too-far',
   PatrolPhotoRequired: 'urn:excellence:problem:patrol-photo-required',
   PatrolOutOfOrder: 'urn:excellence:problem:patrol-out-of-order',
+  // Portaria
+  GateFeatureDisabled: 'urn:excellence:problem:gate-feature-disabled',
+  GateAgentOffline: 'urn:excellence:problem:gate-agent-offline',
+  GateDeviceFailed: 'urn:excellence:problem:gate-device-failed',
+  EnrollmentLinkInvalid: 'urn:excellence:problem:enrollment-link-invalid',
+  EnrollmentPhotoRejected: 'urn:excellence:problem:enrollment-photo-rejected',
+  VideoServerUnavailable: 'urn:excellence:problem:video-server-unavailable',
 } as const;
 
 export type ProblemType = (typeof ProblemType)[keyof typeof ProblemType];

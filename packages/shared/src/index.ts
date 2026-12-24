@@ -19,4 +19,6 @@ export * from './benefits/benefits.schemas.js';
 export * from './payroll/payroll.schemas.js';
 export * from './notifications/notifications.schemas.js';
 export * from './conversations/conversations.schemas.js';
+export * from './gate/devices.schemas.js';
+export * from './gate/enrollment.schemas.js';
 export * from './gate/gate.schemas.js';

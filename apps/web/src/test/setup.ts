@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { server } from './server';
+
+// Com a suíte inteira em paralelo, as páginas (lazy) às vezes passam de 1 s para abrir.
+configure({ asyncUtilTimeout: 4000 });
 
 // O jsdom não implementa ResizeObserver, usado pelos componentes do Radix.
 if (!('ResizeObserver' in globalThis)) {

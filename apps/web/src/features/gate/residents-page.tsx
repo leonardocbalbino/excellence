@@ -9,7 +9,7 @@ import {
   FACE_STATUS_LABELS,
 } from '@excellence/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DoorOpenIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { DoorOpenIcon, PencilIcon, PlusIcon, ScanFaceIcon, Trash2Icon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, useSearchParams } from 'react-router';
@@ -37,6 +37,7 @@ import { applyFieldErrors } from '@/lib/form-errors';
 import { emptyToNull } from '@/lib/form-values';
 import { errorMessage, useApi } from '@/lib/services';
 import { useCan } from '../access/access';
+import { FaceCard } from './face-card';
 import { gateUnitsQueryKey, residencesQueryKey, residentsQueryKey } from './query-keys';
 
 /**
@@ -98,17 +99,33 @@ export function ResidentsPage() {
           </CardContent>
         </Card>
       ) : null}
-      {unit ? <UnitResidents key={unit.id} unitId={unit.id} unitName={unit.name} /> : null}
+      {unit ? (
+        <UnitResidents
+          key={unit.id}
+          unitId={unit.id}
+          unitName={unit.name}
+          faceEnabled={unit.enabled.includes('face')}
+        />
+      ) : null}
     </div>
   );
 }
 
-function UnitResidents({ unitId, unitName }: { unitId: string; unitName: string }) {
+function UnitResidents({
+  unitId,
+  unitName,
+  faceEnabled,
+}: {
+  unitId: string;
+  unitName: string;
+  faceEnabled: boolean;
+}) {
   const api = useApi();
   const canManage = useCan('residents:manage');
   const [residenceFilter, setResidenceFilter] = useState('');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Resident | 'new' | null>(null);
+  const [facingId, setFacingId] = useState<string | null>(null);
   const residences = useQuery({
     queryKey: [...residencesQueryKey, unitId],
     queryFn: () => api.gate.residences(unitId),
@@ -127,6 +144,8 @@ function UnitResidents({ unitId, unitName }: { unitId: string; unitName: string 
           (r.residence?.label.toLowerCase().includes(term) ?? false)),
     );
   }, [residents.data, residenceFilter, search]);
+  // Sempre o cadastro atualizado (a situação muda depois de gerar o link).
+  const facing = residents.data?.find((r) => r.id === facingId) ?? null;
 
   return (
     <div className="grid gap-6 xl:grid-cols-[22rem_1fr]">
@@ -141,6 +160,14 @@ function UnitResidents({ unitId, unitName }: { unitId: string; unitName: string 
             resident={editing === 'new' ? undefined : editing}
             residences={residences.data ?? []}
             onDone={() => setEditing(null)}
+          />
+        ) : null}
+        {facing ? (
+          <FaceCard
+            key={facing.id}
+            unitId={unitId}
+            resident={facing}
+            onClose={() => setFacingId(null)}
           />
         ) : null}
 
@@ -205,7 +232,7 @@ function UnitResidents({ unitId, unitName }: { unitId: string; unitName: string 
                     <TableRow>
                       <TableHead>Unidade</TableHead>
                       <TableHead>Pessoa</TableHead>
-                      <TableHead>Facial</TableHead>
+                      {faceEnabled ? <TableHead>Facial</TableHead> : null}
                       <TableHead>
                         <span className="sr-only">Ações</span>
                       </TableHead>
@@ -229,17 +256,35 @@ function UnitResidents({ unitId, unitName }: { unitId: string; unitName: string 
                             {r.phone ? ` · ${r.phone}` : ''}
                           </span>
                         </TableCell>
-                        <TableCell>
-                          <Badge variant={r.faceStatus === 'active' ? 'soft' : 'outline'}>
-                            {FACE_STATUS_LABELS[r.faceStatus]}
-                          </Badge>
-                        </TableCell>
+                        {faceEnabled ? (
+                          <TableCell>
+                            <Badge variant={r.faceStatus === 'active' ? 'soft' : 'outline'}>
+                              {FACE_STATUS_LABELS[r.faceStatus]}
+                            </Badge>
+                          </TableCell>
+                        ) : null}
                         <TableCell className="text-right">
+                          {canManage && faceEnabled && r.isActive ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setEditing(null);
+                                setFacingId(r.id);
+                              }}
+                              aria-label={`Cadastro facial de ${r.name}`}
+                            >
+                              <ScanFaceIcon />
+                            </Button>
+                          ) : null}
                           {canManage ? (
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => setEditing(r)}
+                              onClick={() => {
+                                setFacingId(null);
+                                setEditing(r);
+                              }}
                               aria-label={`Editar ${r.name}`}
                             >
                               <PencilIcon />

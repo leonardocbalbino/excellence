@@ -11,25 +11,37 @@ import type { AccessGrant } from '../../access-control/http/access.decorators';
 import { AuditService, toAuditJson } from '../../audit/application/audit.service';
 import { invalidReference } from '../../organization/application/catalog-rules';
 import { fromCalendarDate, toCalendarDate } from '../../workforce/domain/calendar';
+import { newDeviceCode } from '../domain/device-code';
+import { GateChanges } from './gate-changes';
 import { GateFeaturesService } from './gate-features.service';
 import { assertUnitInScope, gateScope, unitWhere } from './gate-scope';
 
 type ResidentInput = z.output<typeof residentInputSchema>;
 
-const SELECT = {
-  id: true,
-  name: true,
-  kind: true,
-  document: true,
-  phone: true,
-  email: true,
-  birthDate: true,
-  notes: true,
-  isActive: true,
-  createdAt: true,
-  unit: { select: { id: true, name: true } },
-  residence: { select: { id: true, block: true, number: true } },
-} as const;
+function select() {
+  return {
+    id: true,
+    name: true,
+    kind: true,
+    document: true,
+    phone: true,
+    email: true,
+    birthDate: true,
+    notes: true,
+    isActive: true,
+    createdAt: true,
+    unit: { select: { id: true, name: true } },
+    residence: { select: { id: true, block: true, number: true } },
+    faceHash: true,
+    faceUpdatedAt: true,
+    // Link do cadastro facial ainda válido (para mostrar "link enviado").
+    enrollmentLinks: {
+      where: { usedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true },
+      take: 1,
+    },
+  } as const;
+}
 
 interface Row {
   id: string;
@@ -44,6 +56,9 @@ interface Row {
   createdAt: Date;
   unit: { id: string; name: string };
   residence: { id: string; block: string | null; number: string } | null;
+  faceHash: string | null;
+  faceUpdatedAt: Date | null;
+  enrollmentLinks: { id: string }[];
 }
 
 function toResident(row: Row): Resident {
@@ -61,8 +76,8 @@ function toResident(row: Row): Resident {
     birthDate: fromCalendarDate(row.birthDate),
     notes: row.notes,
     isActive: row.isActive,
-    // O cadastro facial por link chega na fase 2 (ADR 0025).
-    faceStatus: 'none',
+    faceStatus: row.faceHash ? 'active' : row.enrollmentLinks.length > 0 ? 'link_sent' : 'none',
+    faceUpdatedAt: row.faceUpdatedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -74,6 +89,7 @@ export class ResidentsService {
     private readonly db: TenantPrismaService,
     private readonly audit: AuditService,
     private readonly features: GateFeaturesService,
+    private readonly changes: GateChanges,
   ) {}
 
   async list(
@@ -87,7 +103,7 @@ export class ResidentsService {
         ...(query.residenceId ? { residenceId: query.residenceId } : {}),
         ...(query.includeInactive ? {} : { isActive: true }),
       },
-      select: SELECT,
+      select: select(),
       orderBy: { name: 'asc' },
     });
     return rows.map(toResident);
@@ -96,7 +112,7 @@ export class ResidentsService {
   async get(id: string, grant: AccessGrant): Promise<Resident> {
     const row = await this.db.client.resident.findFirst({
       where: { id, ...unitWhere(gateScope(grant)) },
-      select: SELECT,
+      select: select(),
     });
     if (!row) throw new NotFoundException('Pessoa não encontrada.');
     return toResident(row);
@@ -128,12 +144,13 @@ export class ResidentsService {
       notes: input.notes,
       isActive: input.isActive,
     };
-    return this.db.client.$transaction(async (tx) => {
+    const deviceCode = id ? '' : await this.freeDeviceCode(input.unitId);
+    const saved = await this.db.client.$transaction(async (tx) => {
       const row = id
-        ? await tx.resident.update({ where: { id }, data, select: SELECT })
+        ? await tx.resident.update({ where: { id }, data, select: select() })
         : await tx.resident.create({
-            data: { ...data, companyId: grant.companyId },
-            select: SELECT,
+            data: { ...data, companyId: grant.companyId, deviceCode },
+            select: select(),
           });
       const after = toResident(row);
       await this.audit.record(
@@ -147,5 +164,21 @@ export class ResidentsService {
       );
       return after;
     });
+    // Nome, situação ou condomínio mudaram: os leitores recebem o estado novo.
+    this.changes.unitChanged(saved.unit.id);
+    if (before && before.unit.id !== saved.unit.id) this.changes.unitChanged(before.unit.id);
+    return saved;
+  }
+
+  /** Código dos leitores ainda livre no condomínio. */
+  private async freeDeviceCode(unitId: string): Promise<string> {
+    for (;;) {
+      const code = newDeviceCode('resident');
+      const taken = await this.db.client.resident.findFirst({
+        where: { unitId, deviceCode: code },
+        select: { id: true },
+      });
+      if (!taken) return code;
+    }
   }
 }
