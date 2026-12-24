@@ -2,7 +2,7 @@ import { type Permission, PERMISSION_KEYS, type RoleScope } from '@excellence/sh
 
 export interface RoleTemplate {
   /** Chave estável do modelo (o nome exibido pode ser renomeado pelo Admin). */
-  key: 'admin' | 'hr' | 'manager' | 'employee' | 'porter';
+  key: 'admin' | 'hr' | 'manager' | 'employee' | 'porter' | 'syndic' | 'resident';
   name: string;
   description: string;
   requiresMfa: boolean;
@@ -122,6 +122,35 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
     ],
     // Só o posto do próprio cadastro de funcionário (ADR 0025).
     scopes: [{ type: 'own_unit' }],
+    addToExistingCompanies: true,
+  },
+  {
+    key: 'syndic',
+    name: 'Síndico',
+    description:
+      'Acompanha a portaria do condomínio onde mora: pessoas, visitantes, veículos e acessos.',
+    requiresMfa: false,
+    permissions: [
+      'units:read',
+      'residents:read',
+      'residents:manage',
+      'gate:read',
+      'visitors:manage',
+      'vehicles:manage',
+    ],
+    // O condomínio do cadastro de morador (ADR 0031).
+    scopes: [{ type: 'own_unit' }],
+    addToExistingCompanies: true,
+  },
+  {
+    key: 'resident',
+    name: 'Morador',
+    description:
+      'Convida visitantes, cadastra os veículos e acompanha os acessos da própria unidade.',
+    requiresMfa: false,
+    permissions: ['residents:read', 'gate:read', 'visitors:manage', 'vehicles:manage'],
+    // Só a unidade residencial do próprio cadastro (ADR 0031).
+    scopes: [{ type: 'own_residence' }],
     addToExistingCompanies: true,
   },
 ];

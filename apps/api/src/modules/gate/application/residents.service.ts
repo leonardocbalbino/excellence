@@ -14,7 +14,7 @@ import { fromCalendarDate, toCalendarDate } from '../../workforce/domain/calenda
 import { newDeviceCode } from '../domain/device-code';
 import { GateChanges } from './gate-changes';
 import { GateFeaturesService } from './gate-features.service';
-import { assertUnitInScope, gateScope, unitWhere } from './gate-scope';
+import { assertUnitInScope, gateScope, personWhere, residenceFilter } from './gate-scope';
 
 type ResidentInput = z.output<typeof residentInputSchema>;
 
@@ -34,6 +34,14 @@ function select() {
     residence: { select: { id: true, block: true, number: true } },
     faceHash: true,
     faceUpdatedAt: true,
+    user: {
+      select: {
+        id: true,
+        email: true,
+        isActive: true,
+        userRoles: { select: { role: { select: { name: true } } } },
+      },
+    },
     // Link do cadastro facial ainda válido (para mostrar "link enviado").
     enrollmentLinks: {
       where: { usedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
@@ -58,6 +66,12 @@ interface Row {
   residence: { id: string; block: string | null; number: string } | null;
   faceHash: string | null;
   faceUpdatedAt: Date | null;
+  user: {
+    id: string;
+    email: string;
+    isActive: boolean;
+    userRoles: { role: { name: string } }[];
+  } | null;
   enrollmentLinks: { id: string }[];
 }
 
@@ -78,6 +92,14 @@ function toResident(row: Row): Resident {
     isActive: row.isActive,
     faceStatus: row.faceHash ? 'active' : row.enrollmentLinks.length > 0 ? 'link_sent' : 'none',
     faceUpdatedAt: row.faceUpdatedAt?.toISOString() ?? null,
+    account: row.user
+      ? {
+          userId: row.user.id,
+          email: row.user.email,
+          isActive: row.user.isActive,
+          roles: row.user.userRoles.map((r) => r.role.name),
+        }
+      : null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -96,10 +118,12 @@ export class ResidentsService {
     query: { unitId: string; residenceId?: string | undefined; includeInactive: boolean },
     grant: AccessGrant,
   ): Promise<Resident[]> {
-    assertUnitInScope(grant, query.unitId);
+    await this.features.assertPeopleAccess(query.unitId, grant);
     const rows = await this.db.client.resident.findMany({
       where: {
         unitId: query.unitId,
+        // Quem mora só vê as pessoas da própria unidade (ADR 0031).
+        ...residenceFilter(gateScope(grant), query.unitId),
         ...(query.residenceId ? { residenceId: query.residenceId } : {}),
         ...(query.includeInactive ? {} : { isActive: true }),
       },
@@ -111,7 +135,7 @@ export class ResidentsService {
 
   async get(id: string, grant: AccessGrant): Promise<Resident> {
     const row = await this.db.client.resident.findFirst({
-      where: { id, ...unitWhere(gateScope(grant)) },
+      where: { id, ...personWhere(gateScope(grant)) },
       select: select(),
     });
     if (!row) throw new NotFoundException('Pessoa não encontrada.');

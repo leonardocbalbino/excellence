@@ -9,7 +9,14 @@ import {
   FACE_STATUS_LABELS,
 } from '@excellence/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DoorOpenIcon, PencilIcon, PlusIcon, ScanFaceIcon, Trash2Icon } from 'lucide-react';
+import {
+  DoorOpenIcon,
+  KeyRoundIcon,
+  PencilIcon,
+  PlusIcon,
+  ScanFaceIcon,
+  Trash2Icon,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, useSearchParams } from 'react-router';
@@ -37,6 +44,7 @@ import { applyFieldErrors } from '@/lib/form-errors';
 import { emptyToNull } from '@/lib/form-values';
 import { errorMessage, useApi } from '@/lib/services';
 import { useCan } from '../access/access';
+import { AccountCard } from './account-card';
 import { FaceCard } from './face-card';
 import { gateUnitsQueryKey, residencesQueryKey, residentsQueryKey } from './query-keys';
 
@@ -105,6 +113,7 @@ export function ResidentsPage() {
           unitId={unit.id}
           unitName={unit.name}
           faceEnabled={unit.enabled.includes('face')}
+          accountsEnabled={unit.enabled.includes('resident_app')}
         />
       ) : null}
     </div>
@@ -115,10 +124,13 @@ function UnitResidents({
   unitId,
   unitName,
   faceEnabled,
+  accountsEnabled,
 }: {
   unitId: string;
   unitName: string;
   faceEnabled: boolean;
+  /** "App do morador" ligado: dá para criar o login de morador ou síndico. */
+  accountsEnabled: boolean;
 }) {
   const api = useApi();
   const canManage = useCan('residents:manage');
@@ -126,6 +138,7 @@ function UnitResidents({
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Resident | 'new' | null>(null);
   const [facingId, setFacingId] = useState<string | null>(null);
+  const [accountId, setAccountId] = useState<string | null>(null);
   const residences = useQuery({
     queryKey: [...residencesQueryKey, unitId],
     queryFn: () => api.gate.residences(unitId),
@@ -146,6 +159,7 @@ function UnitResidents({
   }, [residents.data, residenceFilter, search]);
   // Sempre o cadastro atualizado (a situação muda depois de gerar o link).
   const facing = residents.data?.find((r) => r.id === facingId) ?? null;
+  const accountFor = residents.data?.find((r) => r.id === accountId) ?? null;
 
   return (
     <div className="grid gap-6 xl:grid-cols-[22rem_1fr]">
@@ -168,6 +182,14 @@ function UnitResidents({
             subject={{ ...facing, type: 'resident' }}
             queryKey={[...residentsQueryKey, unitId]}
             onClose={() => setFacingId(null)}
+          />
+        ) : null}
+        {accountFor ? (
+          <AccountCard
+            key={accountFor.id}
+            unitId={unitId}
+            resident={accountFor}
+            onClose={() => setAccountId(null)}
           />
         ) : null}
 
@@ -275,6 +297,20 @@ function UnitResidents({
                               aria-label={`Cadastro facial de ${r.name}`}
                             >
                               <ScanFaceIcon />
+                            </Button>
+                          ) : null}
+                          {canManage && accountsEnabled && r.isActive ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setEditing(null);
+                                setFacingId(null);
+                                setAccountId(r.id);
+                              }}
+                              aria-label={`Acesso ao sistema de ${r.name}`}
+                            >
+                              <KeyRoundIcon className={r.account?.isActive ? 'text-primary' : ''} />
                             </Button>
                           ) : null}
                           {canManage ? (

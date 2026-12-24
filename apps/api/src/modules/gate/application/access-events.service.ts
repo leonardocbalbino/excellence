@@ -18,7 +18,8 @@ import type { AccessGrant } from '../../access-control/http/access.decorators';
 import { FilesService } from '../../files/application/files.service';
 import type { AgentEvent } from '../domain/agent-protocol';
 import type { AgentIdentity } from './gate-agents.service';
-import { assertUnitInScope } from './gate-scope';
+import { canSeeUnit, gateScope } from './gate-scope';
+import { GateFeaturesService } from './gate-features.service';
 
 type ListQuery = z.output<typeof accessEventListQuerySchema>;
 
@@ -143,6 +144,7 @@ export class AccessEventsService {
   constructor(
     private readonly db: TenantPrismaService,
     private readonly files: FilesService,
+    private readonly features: GateFeaturesService,
   ) {}
 
   /** Evento vindo do agente. Roda no contexto da empresa do agente. */
@@ -227,10 +229,16 @@ export class AccessEventsService {
   }
 
   async list(query: ListQuery, grant: AccessGrant): Promise<AccessEvent[]> {
-    assertUnitInScope(grant, query.unitId);
+    await this.features.assertPeopleAccess(query.unitId, grant);
+    const scope = gateScope(grant);
+    const own = { residenceId: { in: [...scope.residenceIds] } };
     const rows = await this.db.client.accessEvent.findMany({
       where: {
         unitId: query.unitId,
+        // Quem mora vê só os acessos das pessoas, visitas e veículos da unidade (ADR 0031).
+        ...(canSeeUnit(scope, query.unitId)
+          ? {}
+          : { OR: [{ resident: own }, { visitor: own }, { vehicle: own }] }),
         ...(query.accessPointId ? { accessPointId: query.accessPointId } : {}),
         ...(query.result ? { result: query.result } : {}),
         ...(query.before ? { occurredAt: { lt: new Date(query.before) } } : {}),

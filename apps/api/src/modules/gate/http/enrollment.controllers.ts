@@ -17,6 +17,9 @@ import {
   faceLinkInputSchema,
   faceLinkSchema,
   type PublicEnrollment,
+  type ResidentAccountCreated,
+  residentAccountCreatedSchema,
+  residentAccountInputSchema,
   publicEnrollmentSchema,
   publicFaceSubmitSchema,
   publicFaceUploadSchema,
@@ -36,6 +39,7 @@ import { Public } from '../../auth/http/auth.decorators';
 import { EnrollmentService } from '../application/enrollment.service';
 import { GateAgentsService } from '../application/gate-agents.service';
 import { GateStateService } from '../application/gate-state.service';
+import { ResidentAccountsService } from '../application/resident-accounts.service';
 
 const idParam = z.uuid();
 const codeParam = z.string().min(1).max(100);
@@ -72,6 +76,34 @@ export class ResidentFaceController {
   @ApiOperation({ summary: 'Apaga o rosto cadastrado (sai dos leitores)' })
   remove(@ZodParam('id', idParam) id: string, @Access() grant: AccessGrant): Promise<void> {
     return this.enrollment.removeFace({ type: 'resident', id }, grant);
+  }
+}
+
+/** Login de quem mora: morador ou síndico (ADR 0031). */
+@ApiTags('gate')
+@ApiBearerAuth()
+@Controller('residents/:id/account')
+export class ResidentAccountController {
+  constructor(private readonly accounts: ResidentAccountsService) {}
+
+  @Post()
+  @RequirePermission('residents:manage')
+  @ApiOperation({ summary: 'Dá acesso ao sistema (morador ou síndico) com senha temporária' })
+  @ZodResponse(HttpStatus.CREATED, residentAccountCreatedSchema)
+  create(
+    @ZodParam('id', idParam) id: string,
+    @ZodBody(residentAccountInputSchema) body: z.output<typeof residentAccountInputSchema>,
+    @Access() grant: AccessGrant,
+  ): Promise<ResidentAccountCreated> {
+    return this.accounts.create(id, body.role, grant);
+  }
+
+  @Delete()
+  @RequirePermission('residents:manage')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Desativa o acesso de quem mora (as sessões abertas caem)' })
+  disable(@ZodParam('id', idParam) id: string, @Access() grant: AccessGrant): Promise<void> {
+    return this.accounts.disable(id, grant);
   }
 }
 

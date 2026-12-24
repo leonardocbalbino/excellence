@@ -7,7 +7,7 @@ import type { AccessGrant } from '../../access-control/http/access.decorators';
 import { AuditService, toAuditJson } from '../../audit/application/audit.service';
 import { duplicated, inUse } from '../../organization/application/catalog-rules';
 import { GateFeaturesService } from './gate-features.service';
-import { assertUnitInScope } from './gate-scope';
+import { canSeeUnit, gateScope } from './gate-scope';
 
 type ResidenceInput = z.output<typeof residenceInputSchema>;
 
@@ -55,8 +55,16 @@ export class ResidencesService {
   ) {}
 
   async list(unitId: string, grant: AccessGrant): Promise<Residence[]> {
-    assertUnitInScope(grant, unitId);
-    const rows = await this.db.client.residence.findMany({ where: { unitId }, select: SELECT });
+    await this.features.assertPeopleAccess(unitId, grant);
+    const scope = gateScope(grant);
+    const rows = await this.db.client.residence.findMany({
+      // Quem mora só vê a própria unidade (ADR 0031).
+      where: {
+        unitId,
+        ...(canSeeUnit(scope, unitId) ? {} : { id: { in: [...scope.residenceIds] } }),
+      },
+      select: SELECT,
+    });
     return rows
       .map(toResidence)
       .sort(

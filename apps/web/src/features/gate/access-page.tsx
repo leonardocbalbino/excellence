@@ -21,7 +21,7 @@ import { formatDateTime } from '@/lib/format';
 import { errorMessage, useApi } from '@/lib/services';
 import { useCan } from '../access/access';
 import { GatePageHeader, GateUnitBody } from './gate-unit';
-import { useAccessPoints, useGateUnit } from './use-gate-unit';
+import { isOutOfScope, useAccessPoints, useGateUnit } from './use-gate-unit';
 import { accessEventsQueryKey } from './query-keys';
 
 const PAGE = 50;
@@ -54,6 +54,8 @@ export function OpenGatePanel({ unitId }: { unitId: string }) {
   const canOpen = useCan('gate:open');
   const active = (points.data ?? []).filter((point) => point.enabled);
   if (points.isPending) return <Skeleton className="h-24 w-full" />;
+  // Fora do escopo (morador, ADR 0031): os portões são da portaria; a tela mostra só os acessos.
+  if (points.isError && isOutOfScope(points.error)) return null;
   if (points.isError) return <Alert variant="destructive">{errorMessage(points.error)}</Alert>;
   if (active.length === 0) {
     return (

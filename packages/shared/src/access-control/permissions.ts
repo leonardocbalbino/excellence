@@ -152,7 +152,10 @@ export function isPermission(value: string): value is Permission {
  * - `own_team`: dados da equipe que o usuário gerencia;
  * - `self`: só os próprios dados;
  * - `own_unit`: o posto onde o usuário trabalha (cadastro de funcionário). É o escopo do
- *   porteiro: ele só opera o próprio condomínio (ADR 0025).
+ *   porteiro: ele só opera o próprio condomínio (ADR 0025). Para quem mora (síndico), vale o
+ *   condomínio do cadastro de morador;
+ * - `own_residence`: a unidade residencial de quem mora (morador, ADR 0031). Só vale nas telas
+ *   da portaria que separam por unidade: visitantes, veículos, pessoas e acessos.
  */
 export const scopeTypeSchema = z.enum([
   'company',
@@ -161,6 +164,7 @@ export const scopeTypeSchema = z.enum([
   'own_team',
   'self',
   'own_unit',
+  'own_residence',
 ]);
 export type ScopeType = z.infer<typeof scopeTypeSchema>;
 
@@ -171,5 +175,6 @@ export const roleScopeSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('own_team') }),
   z.object({ type: z.literal('self') }),
   z.object({ type: z.literal('own_unit') }),
+  z.object({ type: z.literal('own_residence') }),
 ]);
 export type RoleScope = z.infer<typeof roleScopeSchema>;

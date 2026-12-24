@@ -11,7 +11,14 @@ import { assertCompanyWide } from '../../access-control/application/access-rules
 import type { AccessGrant } from '../../access-control/http/access.decorators';
 import { AuditService } from '../../audit/application/audit.service';
 import { GateChanges } from './gate-changes';
-import { assertUnitInScope, featureDisabled, gateDisabled, gateScope } from './gate-scope';
+import {
+  assertUnitInScope,
+  canSeeUnit,
+  featureDisabled,
+  gateDisabled,
+  gateScope,
+  outOfScope,
+} from './gate-scope';
 
 /** Ordem fixa do catálogo, para respostas estáveis. */
 function sorted(features: Iterable<GateFeature>): GateFeature[] {
@@ -91,6 +98,17 @@ export class GateFeaturesService {
     if (count === 0) throw gateDisabled();
   }
 
+  /**
+   * Telas que separam por unidade residencial (pessoas, visitantes, veículos, acessos): vale o
+   * condomínio no escopo ou, para quem mora, a própria unidade com o "App do morador" ligado.
+   */
+  async assertPeopleAccess(unitId: string, grant: AccessGrant): Promise<void> {
+    const scope = gateScope(grant);
+    if (canSeeUnit(scope, unitId)) return;
+    if (!scope.residenceUnitIds.includes(unitId)) throw outOfScope();
+    await this.assertFeature(unitId, 'resident_app');
+  }
+
   /** Recusa usar uma função desligada no condomínio (mesmo com a permissão no perfil). */
   async assertFeature(unitId: string, feature: GateFeature): Promise<void> {
     const row = await this.db.client.unitGateFeature.findUnique({
@@ -107,7 +125,18 @@ export class GateFeaturesService {
       where: {
         isActive: true,
         gateFeatures: { some: {} },
-        ...(scope.companyWide ? {} : { id: { in: [...scope.unitIds] } }),
+        ...(scope.companyWide
+          ? {}
+          : {
+              OR: [
+                { id: { in: [...scope.unitIds] } },
+                // Quem mora vê o próprio condomínio quando o "App do morador" está ligado.
+                {
+                  id: { in: [...scope.residenceUnitIds] },
+                  gateFeatures: { some: { feature: 'resident_app' } },
+                },
+              ],
+            }),
       },
       select: {
         id: true,

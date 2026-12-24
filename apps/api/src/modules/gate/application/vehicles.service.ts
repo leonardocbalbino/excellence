@@ -15,7 +15,13 @@ import { invalidReference } from '../../organization/application/catalog-rules';
 import { newDeviceCode } from '../domain/device-code';
 import { GateChanges } from './gate-changes';
 import { GateFeaturesService } from './gate-features.service';
-import { assertUnitInScope, gateScope, unitWhere } from './gate-scope';
+import {
+  assertUnitInScope,
+  gateScope,
+  personWhere,
+  residenceFilter,
+  residenceOnly,
+} from './gate-scope';
 
 type VehicleInput = z.output<typeof vehicleInputSchema>;
 type TagInput = z.output<typeof vehicleTagInputSchema>;
@@ -95,10 +101,11 @@ export class VehiclesService {
   ) {}
 
   async list(query: ListQuery, grant: AccessGrant): Promise<Vehicle[]> {
-    assertUnitInScope(grant, query.unitId);
+    await this.features.assertPeopleAccess(query.unitId, grant);
     const rows = await this.db.client.vehicle.findMany({
       where: {
         unitId: query.unitId,
+        ...residenceFilter(gateScope(grant), query.unitId),
         ...(query.residenceId ? { residenceId: query.residenceId } : {}),
         ...(query.includeInactive ? {} : { isActive: true }),
       },
@@ -110,7 +117,7 @@ export class VehiclesService {
 
   async get(id: string, grant: AccessGrant): Promise<Vehicle> {
     const row = await this.db.client.vehicle.findFirst({
-      where: { id, ...unitWhere(gateScope(grant)) },
+      where: { id, ...personWhere(gateScope(grant)) },
       select: SELECT,
     });
     if (!row) throw new NotFoundException('Veículo não encontrado.');
@@ -122,7 +129,16 @@ export class VehiclesService {
     if (before && before.unit.id !== input.unitId) {
       throw invalidReference('unitId', 'O veículo não pode mudar de condomínio. Cadastre outro.');
     }
-    await this.features.assertGateUnit(input.unitId, grant);
+    const scope = gateScope(grant);
+    if (residenceOnly(scope, input.unitId)) {
+      // Morador cadastra só veículos da própria unidade; a tag fica com a portaria (ADR 0031).
+      await this.features.assertPeopleAccess(input.unitId, grant);
+      if (!input.residenceId || !scope.residenceIds.includes(input.residenceId)) {
+        throw invalidReference('residenceId', 'Escolha a sua unidade.');
+      }
+    } else {
+      await this.features.assertGateUnit(input.unitId, grant);
+    }
     await this.features.assertFeature(input.unitId, 'vehicle_tags');
     if (input.residenceId) {
       const residence = await this.db.client.residence.findFirst({
@@ -189,6 +205,8 @@ export class VehiclesService {
   /** Ativa ou troca a tag. A mesma tag não vale para dois veículos do condomínio. */
   async activateTag(id: string, input: TagInput, grant: AccessGrant): Promise<Vehicle> {
     const before = await this.get(id, grant);
+    // Ativar tag é da portaria: exige o condomínio inteiro no escopo.
+    assertUnitInScope(grant, before.unit.id);
     await this.features.assertFeature(before.unit.id, 'vehicle_tags');
     if (before.tag === input.tag) return before;
     const sameTag = await this.db.client.vehicle.findFirst({
@@ -224,6 +242,7 @@ export class VehiclesService {
 
   async removeTag(id: string, grant: AccessGrant): Promise<Vehicle> {
     const before = await this.get(id, grant);
+    assertUnitInScope(grant, before.unit.id);
     if (!before.tag) return before;
     const saved = await this.db.client.$transaction(async (tx) => {
       const row = await tx.vehicle.update({

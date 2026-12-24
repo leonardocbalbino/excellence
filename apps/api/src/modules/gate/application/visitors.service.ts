@@ -16,7 +16,7 @@ import { invalidReference } from '../../organization/application/catalog-rules';
 import { newDeviceCode } from '../domain/device-code';
 import { GateChanges } from './gate-changes';
 import { GateFeaturesService } from './gate-features.service';
-import { assertUnitInScope, gateScope, unitWhere } from './gate-scope';
+import { gateScope, personWhere, residenceFilter, residenceOnly } from './gate-scope';
 
 type VisitorInput = z.output<typeof visitorInputSchema>;
 type ListQuery = z.output<typeof visitorListQuerySchema>;
@@ -116,12 +116,13 @@ export class VisitorsService {
   ) {}
 
   async list(query: ListQuery, grant: AccessGrant): Promise<Visitor[]> {
-    assertUnitInScope(grant, query.unitId);
+    await this.features.assertPeopleAccess(query.unitId, grant);
+    const own = residenceFilter(gateScope(grant), query.unitId);
     const now = new Date();
     const rows =
       query.period === 'current'
         ? await this.db.client.visitor.findMany({
-            where: { unitId: query.unitId, cancelledAt: null, validUntil: { gt: now } },
+            where: { unitId: query.unitId, ...own, cancelledAt: null, validUntil: { gt: now } },
             select: select(),
             orderBy: [{ validFrom: 'asc' }, { name: 'asc' }],
             take: 500,
@@ -129,6 +130,7 @@ export class VisitorsService {
         : await this.db.client.visitor.findMany({
             where: {
               unitId: query.unitId,
+              ...own,
               OR: [{ cancelledAt: { not: null } }, { validUntil: { lte: now } }],
             },
             select: select(),
@@ -140,7 +142,7 @@ export class VisitorsService {
 
   async get(id: string, grant: AccessGrant): Promise<Visitor> {
     const row = await this.db.client.visitor.findFirst({
-      where: { id, ...unitWhere(gateScope(grant)) },
+      where: { id, ...personWhere(gateScope(grant)) },
       select: select(),
     });
     if (!row) throw new NotFoundException('Visitante não encontrado.');
@@ -155,7 +157,16 @@ export class VisitorsService {
     if (before && (before.status === 'cancelled' || before.status === 'ended')) {
       throw invalidReference('validUntil', 'Esta visita já terminou. Cadastre outra.');
     }
-    await this.features.assertGateUnit(input.unitId, grant);
+    const scope = gateScope(grant);
+    if (residenceOnly(scope, input.unitId)) {
+      // Morador convida só para a própria unidade (ADR 0031).
+      await this.features.assertPeopleAccess(input.unitId, grant);
+      if (!input.residenceId || !scope.residenceIds.includes(input.residenceId)) {
+        throw invalidReference('residenceId', 'Escolha a sua unidade.');
+      }
+    } else {
+      await this.features.assertGateUnit(input.unitId, grant);
+    }
     await this.features.assertFeature(input.unitId, 'visitors');
     if (!before && Date.parse(input.validUntil) <= Date.now()) {
       throw invalidReference('validUntil', 'O fim da visita já passou.');

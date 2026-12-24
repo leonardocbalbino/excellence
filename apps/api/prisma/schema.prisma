@@ -134,6 +134,8 @@ model User {
   avatarFile           StoredFile?           @relation("UserAvatar", fields: [avatarFileId, companyId], references: [id, companyId], onDelete: Restrict)
   openedAccessEvents   AccessEvent[]         @relation("AccessEventOpenedBy")
   invitedVisitors      Visitor[]             @relation("VisitorInvitedBy")
+  // Cadastro de morador ligado a este login (morador ou síndico, ADR 0031).
+  resident             Resident?             @relation("ResidentAccount")
   conversationMessages ConversationMessage[]
   resolvedOccurrences  PatrolOccurrence[]    @relation("OccurrenceResolver")
 
@@ -270,6 +272,8 @@ enum ScopeType {
   self
   // Posto do próprio funcionário (porteiro: só o condomínio onde trabalha, ADR 0025).
   own_unit
+  // Unidade residencial de quem mora (morador, ADR 0031).
+  own_residence
 
   @@map("scope_type")
 }
@@ -1653,12 +1657,15 @@ model Resident {
   faceFileId    String?      @map("face_file_id") @db.Uuid
   faceHash      String?      @map("face_hash")
   faceUpdatedAt DateTime?    @map("face_updated_at") @db.Timestamptz(6)
+  // Login no sistema (morador ou síndico, ADR 0031).
+  userId        String?      @map("user_id") @db.Uuid
   createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   company         Company              @relation(fields: [companyId], references: [id])
   unit            Unit                 @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
   residence       Residence?           @relation(fields: [residenceId, companyId], references: [id, companyId], onDelete: Restrict)
+  user            User?                @relation("ResidentAccount", fields: [userId, companyId], references: [id, companyId], onDelete: Restrict)
   faceFile        StoredFile?          @relation("ResidentFace", fields: [faceFileId, companyId], references: [id, companyId], onDelete: Restrict)
   accessEvents    AccessEvent[]
   enrollmentLinks GateEnrollmentLink[]
@@ -1666,6 +1673,7 @@ model Resident {
 
   @@unique([unitId, deviceCode])
   @@unique([id, companyId])
+  @@unique([userId, companyId])
   @@index([unitId, name])
   @@index([residenceId])
   @@map("residents")

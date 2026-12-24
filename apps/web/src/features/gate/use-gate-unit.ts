@@ -1,3 +1,4 @@
+import { ApiError, ProblemType } from '@excellence/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { useApi } from '@/lib/services';
@@ -28,4 +29,9 @@ export function useAccessPoints(unitId: string) {
     queryFn: () => api.gate.accessPoints(unitId),
     refetchInterval: 15_000,
   });
+}
+
+/** Recurso do condomínio fora do escopo (ex.: morador consultando os portões). */
+export function isOutOfScope(error: unknown): boolean {
+  return error instanceof ApiError && error.problem.type === ProblemType.OutOfScope;
 }

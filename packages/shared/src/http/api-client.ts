@@ -172,6 +172,9 @@ import {
   residenceSchema,
   type ResidentInput,
   residentInputSchema,
+  residentAccountCreatedSchema,
+  type ResidentAccountInput,
+  residentAccountInputSchema,
   type ResidentListQuery,
   residentSchema,
   type UnitGateFeaturesInput,
@@ -757,6 +760,16 @@ export function createApiClient(options: ApiClientOptions) {
           bodySchema: residentInputSchema,
           schema: residentSchema,
         }),
+      /** Login no sistema para quem mora (morador ou síndico), com senha temporária. */
+      createResidentAccount: (residentId: string, input: ResidentAccountInput) =>
+        request('POST', `/residents/${encodeURIComponent(residentId)}/account`, {
+          body: input,
+          bodySchema: residentAccountInputSchema,
+          schema: residentAccountCreatedSchema,
+        }),
+      /** Desativa o login de quem mora (as sessões abertas caem). */
+      disableResidentAccount: (residentId: string) =>
+        request('DELETE', `/residents/${encodeURIComponent(residentId)}/account`),
       /** Gera o link do cadastro facial (invalida o anterior) e envia por e-mail, se pedido. */
       faceLink: (residentId: string, input: FaceLinkInput) =>
         request('POST', `/residents/${encodeURIComponent(residentId)}/face-link`, {

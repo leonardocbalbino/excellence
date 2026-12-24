@@ -31,7 +31,7 @@ import { faceLinkEmail } from '../domain/face-link-email';
 import { jpegSize } from '../domain/jpeg';
 import { GateChanges } from './gate-changes';
 import { GateFeaturesService } from './gate-features.service';
-import { gateScope, unitWhere } from './gate-scope';
+import { gateScope, personWhere } from './gate-scope';
 
 type FaceLinkInput = z.output<typeof faceLinkInputSchema>;
 type FaceUpload = z.output<typeof publicFaceUploadSchema>;
@@ -425,7 +425,8 @@ export class EnrollmentService {
   }
 
   private async findSubject(subject: FaceSubject, grant: AccessGrant): Promise<SubjectInfo> {
-    const where = { id: subject.id, ...unitWhere(gateScope(grant)) };
+    // Morador gera o convite da própria visita (unidade residencial no escopo, ADR 0031).
+    const where = { id: subject.id, ...personWhere(gateScope(grant)) };
     const common = {
       id: true,
       unitId: true,

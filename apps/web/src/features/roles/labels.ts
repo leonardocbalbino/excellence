@@ -14,7 +14,8 @@ export const SCOPE_LABELS: Record<ScopeType, string> = {
   department: 'Departamento',
   own_team: 'Equipe que gerencia',
   self: 'Somente os próprios dados',
-  own_unit: 'Posto onde trabalha',
+  own_unit: 'Posto onde trabalha (ou condomínio onde mora)',
+  own_residence: 'Unidade onde mora',
 };
 
 export function describeScope(scope: RoleScope): string {

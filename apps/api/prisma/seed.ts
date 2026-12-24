@@ -24,6 +24,8 @@ export const SEED_ROLE_IDS: Record<RoleTemplate['key'], string> = {
   manager: '01900000-0000-7000-8000-000000000203',
   employee: '01900000-0000-7000-8000-000000000204',
   porter: '01900000-0000-7000-8000-000000000205',
+  syndic: '01900000-0000-7000-8000-000000000206',
+  resident: '01900000-0000-7000-8000-000000000207',
 };
 
 export const SEED_UNITS = {

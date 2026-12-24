@@ -154,9 +154,37 @@ export const residentSchema = z.object({
   faceStatus: faceStatusSchema,
   /** Quando o rosto foi enviado pelo link. */
   faceUpdatedAt: isoInstant.nullable(),
+  /** Login no sistema (morador ou síndico, ADR 0031). */
+  account: z
+    .object({
+      userId: z.uuid(),
+      email: z.string(),
+      isActive: z.boolean(),
+      roles: z.array(z.string()),
+    })
+    .nullable(),
   createdAt: isoInstant,
 });
 export type Resident = z.infer<typeof residentSchema>;
+
+/** Persona do login de quem mora: morador (a própria unidade) ou síndico (o condomínio). */
+export const RESIDENT_ACCOUNT_ROLES = ['resident', 'syndic'] as const;
+export const residentAccountRoleSchema = z.enum(RESIDENT_ACCOUNT_ROLES);
+export type ResidentAccountRole = z.infer<typeof residentAccountRoleSchema>;
+
+export const RESIDENT_ACCOUNT_ROLE_LABELS: Record<ResidentAccountRole, string> = {
+  resident: 'Morador',
+  syndic: 'Síndico',
+};
+
+export const residentAccountInputSchema = z.object({ role: residentAccountRoleSchema });
+export type ResidentAccountInput = z.input<typeof residentAccountInputSchema>;
+
+export const residentAccountCreatedSchema = z.object({
+  email: z.string(),
+  temporaryPassword: z.string(),
+});
+export type ResidentAccountCreated = z.infer<typeof residentAccountCreatedSchema>;
 
 export const residentListQuerySchema = z.object({
   unitId: z.uuid(),

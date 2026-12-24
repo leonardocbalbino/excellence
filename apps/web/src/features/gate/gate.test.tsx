@@ -121,6 +121,7 @@ describe('Portaria', () => {
           isActive: true,
           faceStatus: 'none',
           faceUpdatedAt: null,
+          account: null,
           createdAt: '2026-12-23T12:00:00.000Z',
         };
         residents = [created];

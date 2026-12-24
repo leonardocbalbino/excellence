@@ -13,6 +13,12 @@ export interface DataScope {
   readonly ownTeam: boolean;
   /** Os próprios registros do usuário. */
   readonly self: boolean;
+  /**
+   * Unidades residenciais de quem mora (escopo `own_residence`, ADR 0031) e os condomínios
+   * delas. Só as telas da portaria que separam por unidade olham para isto.
+   */
+  readonly residenceIds: readonly string[];
+  readonly residenceUnitIds: readonly string[];
 }
 
 export const EMPTY_SCOPE: DataScope = {
@@ -21,21 +27,27 @@ export const EMPTY_SCOPE: DataScope = {
   departmentIds: [],
   ownTeam: false,
   self: false,
+  residenceIds: [],
+  residenceUnitIds: [],
 };
 
 /**
- * `ownUnitId`: posto do cadastro de funcionário do usuário, que o escopo `own_unit` vira.
- * Sem cadastro (ou sem posto), `own_unit` não dá acesso a nada.
+ * `ownUnitId`: posto do cadastro de funcionário (ou condomínio do cadastro de morador), que
+ * o escopo `own_unit` vira. `ownResidence`: unidade residencial do cadastro de morador, que o
+ * escopo `own_residence` vira. Sem cadastro, esses escopos não dão acesso a nada.
  */
 export function mergeScopes(
   scopes: Iterable<RoleScope>,
   ownUnitId: string | null = null,
+  ownResidence: { id: string; unitId: string } | null = null,
 ): DataScope {
   let companyWide = false;
   let ownTeam = false;
   let self = false;
   const unitIds = new Set<string>();
   const departmentIds = new Set<string>();
+  const residenceIds = new Set<string>();
+  const residenceUnitIds = new Set<string>();
   for (const scope of scopes) {
     switch (scope.type) {
       case 'company':
@@ -56,10 +68,24 @@ export function mergeScopes(
       case 'own_unit':
         if (ownUnitId) unitIds.add(ownUnitId);
         break;
+      case 'own_residence':
+        if (ownResidence) {
+          residenceIds.add(ownResidence.id);
+          residenceUnitIds.add(ownResidence.unitId);
+        }
+        break;
     }
   }
   if (companyWide) return { ...EMPTY_SCOPE, companyWide: true };
-  return { companyWide, unitIds: [...unitIds], departmentIds: [...departmentIds], ownTeam, self };
+  return {
+    companyWide,
+    unitIds: [...unitIds],
+    departmentIds: [...departmentIds],
+    ownTeam,
+    self,
+    residenceIds: [...residenceIds],
+    residenceUnitIds: [...residenceUnitIds],
+  };
 }
 
 export function isEmptyScope(scope: DataScope): boolean {
@@ -68,7 +94,8 @@ export function isEmptyScope(scope: DataScope): boolean {
     scope.unitIds.length === 0 &&
     scope.departmentIds.length === 0 &&
     !scope.ownTeam &&
-    !scope.self
+    !scope.self &&
+    scope.residenceIds.length === 0
   );
 }
 

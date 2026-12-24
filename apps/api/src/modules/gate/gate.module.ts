@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
 import { FilesModule } from '../files/files.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { AccessEventsService } from './application/access-events.service';
@@ -14,6 +15,7 @@ import { GateSecrets } from './application/gate-secrets';
 import { GateStateService } from './application/gate-state.service';
 import { MediaServer } from './application/media-server';
 import { ResidencesService } from './application/residences.service';
+import { ResidentAccountsService } from './application/resident-accounts.service';
 import { ResidentsService } from './application/residents.service';
 import { VehiclesService } from './application/vehicles.service';
 import { VisitorFaceCleanup } from './application/visitor-cleanup';
@@ -27,6 +29,7 @@ import {
 import {
   AgentFacesController,
   PublicEnrollmentController,
+  ResidentAccountController,
   ResidentFaceController,
 } from './http/enrollment.controllers';
 import {
@@ -43,13 +46,14 @@ import { VisitorsController } from './http/visitors.controllers';
  * cadastro facial por link, agentes locais, leitores, eventos de acesso, câmeras, visitantes e veículos.
  */
 @Module({
-  imports: [FilesModule, NotificationsModule],
+  imports: [FilesModule, NotificationsModule, AuthModule],
   controllers: [
     GateUnitsController,
     UnitGateFeaturesController,
     ResidencesController,
     ResidentsController,
     ResidentFaceController,
+    ResidentAccountController,
     PublicEnrollmentController,
     AgentFacesController,
     GateAgentsController,
@@ -78,6 +82,7 @@ import { VisitorsController } from './http/visitors.controllers';
     VisitorsService,
     VisitorFaceCleanup,
     VehiclesService,
+    ResidentAccountsService,
   ],
   exports: [GateFeaturesService],
 })

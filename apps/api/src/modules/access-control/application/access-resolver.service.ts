@@ -37,6 +37,8 @@ export class AccessResolver {
         isSuperAdmin: true,
         // Escopo own_unit: o posto do cadastro de funcionário (porteiro).
         employee: { select: { unitId: true } },
+        // Quem mora (síndico, morador): condomínio e unidade do cadastro de morador (ADR 0031).
+        resident: { select: { unitId: true, residenceId: true, isActive: true } },
         userRoles: {
           select: {
             role: {
@@ -73,8 +75,13 @@ export class AccessResolver {
     const permissions = new Map<Permission, DataScope>();
     // Perfis e cadastro de funcionário são da empresa do cadastro: fora dela não valem.
     if (!visiting) {
+      const resident = user.resident?.isActive ? user.resident : null;
+      const ownUnitId = user.employee?.unitId ?? resident?.unitId ?? null;
+      const ownResidence = resident?.residenceId
+        ? { id: resident.residenceId, unitId: resident.unitId }
+        : null;
       for (const [permission, scopes] of scopesByPermission)
-        permissions.set(permission, mergeScopes(scopes, user.employee?.unitId ?? null));
+        permissions.set(permission, mergeScopes(scopes, ownUnitId, ownResidence));
     }
     // Super admin (desenvolvedor): todo o catálogo, com escopo de empresa.
     if (user.isSuperAdmin) {

@@ -21,6 +21,8 @@ describe('mergeScopes', () => {
       departmentIds: [D1],
       ownTeam: true,
       self: false,
+      residenceIds: [],
+      residenceUnitIds: [],
     });
   });
 

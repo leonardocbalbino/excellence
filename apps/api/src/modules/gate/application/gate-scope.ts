@@ -72,3 +72,31 @@ export function deviceFailed(detail: string): ProblemException {
     detail,
   });
 }
+
+// ─── Quem mora: unidade residencial (escopo own_residence, ADR 0031) ───
+
+/** Escopo que só alcança unidades residenciais do condomínio (morador), não ele inteiro. */
+export function residenceOnly(scope: DataScope, unitId: string): boolean {
+  return !canSeeUnit(scope, unitId) && scope.residenceUnitIds.includes(unitId);
+}
+
+/** Filtro por unidade residencial quando o escopo não cobre o condomínio inteiro. */
+export function residenceFilter(
+  scope: DataScope,
+  unitId: string,
+): { residenceId?: { in: string[] } } {
+  return canSeeUnit(scope, unitId) ? {} : { residenceId: { in: [...scope.residenceIds] } };
+}
+
+/**
+ * Filtro Prisma de registros com `unitId` e `residenceId` (pessoas, visitantes, veículos):
+ * o condomínio no escopo ou a unidade residencial no escopo.
+ */
+export function personWhere(scope: DataScope): {
+  OR?: ({ unitId: { in: string[] } } | { residenceId: { in: string[] } })[];
+} {
+  if (scope.companyWide) return {};
+  return {
+    OR: [{ unitId: { in: [...scope.unitIds] } }, { residenceId: { in: [...scope.residenceIds] } }],
+  };
+}
