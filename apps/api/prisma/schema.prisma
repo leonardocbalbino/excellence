@@ -88,6 +88,7 @@ model Company {
   gateEnrollmentLinks  GateEnrollmentLink[]
   cameras              Camera[]
   visitors             Visitor[]
+  vehicles             Vehicle[]
 
   @@map("companies")
 }
@@ -424,6 +425,7 @@ model Unit {
   gateEnrollmentLinks GateEnrollmentLink[]
   cameras             Camera[]
   visitors            Visitor[]
+  vehicles            Vehicle[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -1624,6 +1626,7 @@ model Residence {
   unit      Unit       @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
   residents Resident[]
   visitors  Visitor[]
+  vehicles  Vehicle[]
 
   @@unique([id, companyId])
   @@index([unitId])
@@ -1659,6 +1662,7 @@ model Resident {
   faceFile        StoredFile?          @relation("ResidentFace", fields: [faceFileId, companyId], references: [id, companyId], onDelete: Restrict)
   accessEvents    AccessEvent[]
   enrollmentLinks GateEnrollmentLink[]
+  vehicles        Vehicle[]
 
   @@unique([unitId, deviceCode])
   @@unique([id, companyId])
@@ -1765,6 +1769,7 @@ model AccessEvent {
   accessPointId  String?           @map("access_point_id") @db.Uuid
   residentId     String?           @map("resident_id") @db.Uuid
   visitorId      String?           @map("visitor_id") @db.Uuid
+  vehicleId      String?           @map("vehicle_id") @db.Uuid
   result         AccessEventResult
   method         AccessMethod
   // UserID informado pelo leitor (mesmo sem pessoa encontrada).
@@ -1782,12 +1787,14 @@ model AccessEvent {
   accessPoint  AccessPoint? @relation(fields: [accessPointId], references: [id], onDelete: SetNull)
   resident     Resident?    @relation(fields: [residentId, companyId], references: [id, companyId], onDelete: Restrict)
   visitor      Visitor?     @relation(fields: [visitorId, companyId], references: [id, companyId], onDelete: Restrict)
+  vehicle      Vehicle?     @relation(fields: [vehicleId, companyId], references: [id, companyId], onDelete: Restrict)
   snapshotFile StoredFile?  @relation("AccessEventSnapshot", fields: [snapshotFileId, companyId], references: [id, companyId], onDelete: Restrict)
   openedByUser User?        @relation("AccessEventOpenedBy", fields: [openedBy], references: [id], onDelete: Restrict)
 
   @@index([unitId, occurredAt(sort: Desc)])
   @@index([residentId, occurredAt(sort: Desc)])
   @@index([visitorId, occurredAt(sort: Desc)])
+  @@index([vehicleId, occurredAt(sort: Desc)])
   @@index([accessPointId])
   @@map("access_events")
 }
@@ -1874,6 +1881,45 @@ model Visitor {
   @@index([unitId, validUntil])
   @@index([residenceId])
   @@map("visitors")
+}
+
+// ─── Portaria: veículos e tags (ADR 0029) ───────────────────────────────────────────
+
+/// Veículo do condomínio. A tag (cartão UHF/RFID) é ativada pela portaria e vai para os
+/// leitores como cartão do código do veículo.
+model Vehicle {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  unitId         String    @map("unit_id") @db.Uuid
+  residenceId    String?   @map("residence_id") @db.Uuid
+  residentId     String?   @map("resident_id") @db.Uuid
+  // Sem hífen e em maiúsculas (ABC1D23).
+  plate          String
+  brand          String?
+  model          String?
+  color          String?
+  notes          String?
+  isActive       Boolean   @default(true) @map("is_active")
+  // UserID gravado nos leitores ("3" + 7 dígitos).
+  deviceCode     String    @map("device_code")
+  tag            String?
+  tagActivatedAt DateTime? @map("tag_activated_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company      Company       @relation(fields: [companyId], references: [id])
+  unit         Unit          @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
+  residence    Residence?    @relation(fields: [residenceId, companyId], references: [id, companyId], onDelete: Restrict)
+  resident     Resident?     @relation(fields: [residentId, companyId], references: [id, companyId], onDelete: Restrict)
+  accessEvents AccessEvent[]
+
+  @@unique([unitId, plate])
+  @@unique([unitId, tag])
+  @@unique([unitId, deviceCode])
+  @@unique([id, companyId])
+  @@index([residenceId])
+  @@index([residentId])
+  @@map("vehicles")
 }
 
 // ─── Portaria: câmeras (ADR 0027) ────────────────────────────────────────────────────

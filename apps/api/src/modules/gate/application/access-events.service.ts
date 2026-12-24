@@ -5,6 +5,7 @@ import {
   type accessEventListQuerySchema,
   type AccessEventResult,
   type AccessMethod,
+  formatPlate,
   residenceLabel,
   VISITOR_KIND_LABELS,
   type VisitorKind,
@@ -48,6 +49,14 @@ const SELECT = {
       residence: { select: { block: true, number: true } },
     },
   },
+  vehicle: {
+    select: {
+      id: true,
+      plate: true,
+      model: true,
+      residence: { select: { block: true, number: true } },
+    },
+  },
   openedByUser: { select: { id: true, name: true } },
 } as const;
 
@@ -72,6 +81,12 @@ interface Row {
     kind: VisitorKind;
     residence: { block: string | null; number: string } | null;
   } | null;
+  vehicle: {
+    id: string;
+    plate: string;
+    model: string | null;
+    residence: { block: string | null; number: string } | null;
+  } | null;
   openedByUser: { id: string; name: string } | null;
 }
 
@@ -94,6 +109,16 @@ function subjectOf(row: Row): AccessEvent['subject'] {
       kind: 'visitor',
       name: row.visitor.name,
       detail: residence ? `${label} · ${residence}` : label,
+    };
+  }
+  if (row.vehicle) {
+    const residence = place(row.vehicle.residence);
+    const detail = [row.vehicle.model, residence].filter(Boolean).join(' · ');
+    return {
+      id: row.vehicle.id,
+      kind: 'vehicle',
+      name: formatPlate(row.vehicle.plate),
+      detail: detail || null,
     };
   }
   return null;
@@ -146,6 +171,13 @@ export class AccessEventsService {
             select: { id: true },
           })
         : null;
+    const vehicle =
+      code && !resident && !visitor
+        ? await this.db.client.vehicle.findFirst({
+            where: { unitId: point.unitId, deviceCode: code },
+            select: { id: true },
+          })
+        : null;
     const occurredAt = new Date(event.occurredAt);
     await this.insert({
       id,
@@ -153,12 +185,15 @@ export class AccessEventsService {
       accessPointId: point.id,
       residentId: resident?.id ?? null,
       visitorId: visitor?.id ?? null,
+      vehicleId: vehicle?.id ?? null,
       result: event.result,
       method: event.method,
       personCode: code,
       detail:
         event.detail?.slice(0, 300) ??
-        (code && !resident && !visitor ? `Código ${code} não cadastrado no sistema` : null),
+        (code && !resident && !visitor && !vehicle
+          ? `Código ${code} não cadastrado no sistema`
+          : null),
       snapshot: decodeSnapshot(event.snapshot),
       openedBy: null,
       occurredAt: Number.isNaN(occurredAt.getTime()) ? new Date() : occurredAt,
@@ -179,6 +214,7 @@ export class AccessEventsService {
       accessPointId: input.accessPointId,
       residentId: null,
       visitorId: null,
+      vehicleId: null,
       result: 'granted',
       method: 'remote',
       personCode: null,
@@ -239,6 +275,7 @@ export class AccessEventsService {
     accessPointId: string;
     residentId: string | null;
     visitorId: string | null;
+    vehicleId: string | null;
     result: AccessEventResult;
     method: AccessMethod;
     personCode: string | null;

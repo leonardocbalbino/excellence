@@ -185,6 +185,14 @@ import {
   visitorSchema,
 } from '../gate/visitors.schemas.js';
 import {
+  type VehicleInput,
+  vehicleInputSchema,
+  type VehicleListQuery,
+  vehicleSchema,
+  type VehicleTagInput,
+  vehicleTagInputSchema,
+} from '../gate/vehicles.schemas.js';
+import {
   benefitInputSchema,
   benefitSchema,
   type EmployeeBenefitInput,
@@ -755,6 +763,29 @@ export function createApiClient(options: ApiClientOptions) {
         request('GET', `/residents/${encodeURIComponent(residentId)}/face`, {
           schema: downloadLinkSchema,
         }),
+      vehicles: (query: VehicleListQuery) =>
+        request('GET', '/vehicles', { query, schema: z.array(vehicleSchema) }),
+      createVehicle: (input: VehicleInput) =>
+        request('POST', '/vehicles', {
+          body: input,
+          bodySchema: vehicleInputSchema,
+          schema: vehicleSchema,
+        }),
+      updateVehicle: (id: string, input: VehicleInput) =>
+        request('PUT', `/vehicles/${encodeURIComponent(id)}`, {
+          body: input,
+          bodySchema: vehicleInputSchema,
+          schema: vehicleSchema,
+        }),
+      /** Ativa (ou troca) a tag do veículo: vai para os leitores na próxima sincronização. */
+      activateVehicleTag: (id: string, input: VehicleTagInput) =>
+        request('PUT', `/vehicles/${encodeURIComponent(id)}/tag`, {
+          body: input,
+          bodySchema: vehicleTagInputSchema,
+          schema: vehicleSchema,
+        }),
+      removeVehicleTag: (id: string) =>
+        request('DELETE', `/vehicles/${encodeURIComponent(id)}/tag`, { schema: vehicleSchema }),
       visitors: (query: VisitorListQuery) =>
         request('GET', '/visitors', { query, schema: z.array(visitorSchema) }),
       createVisitor: (input: VisitorInput) =>

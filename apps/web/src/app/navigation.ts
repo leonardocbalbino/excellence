@@ -7,6 +7,7 @@ import {
   CalendarRangeIcon,
   ClipboardCheckIcon,
   ClockIcon,
+  CarIcon,
   CctvIcon,
   DoorOpenIcon,
   ScanFaceIcon,
@@ -150,6 +151,12 @@ export const MANAGEMENT_NAV: readonly NavSection[] = [
         to: '/portaria/visitantes',
         icon: UserPlusIcon,
         permission: 'visitors:manage',
+      },
+      {
+        label: 'Veículos e tags',
+        to: '/portaria/veiculos',
+        icon: CarIcon,
+        permission: 'residents:read',
       },
       {
         label: 'Moradores e unidades',

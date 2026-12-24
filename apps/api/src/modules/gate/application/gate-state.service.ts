@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { formatPlate } from '@excellence/shared';
 import { FilesService } from '../../files/application/files.service';
 import { TenantPrismaService } from '../../../infrastructure/prisma/tenant-prisma.service';
 import type { AccessPointConfig, PersonState } from '../domain/agent-protocol';
@@ -110,6 +111,26 @@ export class GateStateService {
           validFrom: visitor.validFrom.toISOString(),
           validUntil: visitor.validUntil.toISOString(),
           faceHash: visitor.faceHash,
+        });
+      }
+    }
+    if (enabled.includes('vehicle_tags')) {
+      // Veículo entra como "pessoa" sem rosto, com a tag como cartão.
+      const vehicles = await this.db.client.vehicle.findMany({
+        where: { unitId, isActive: true, tag: { not: null } },
+        select: { id: true, deviceCode: true, plate: true, tag: true },
+        orderBy: { plate: 'asc' },
+      });
+      for (const vehicle of vehicles) {
+        people.push({
+          id: vehicle.id,
+          code: vehicle.deviceCode,
+          name: formatPlate(vehicle.plate),
+          kind: 'vehicle',
+          validFrom: null,
+          validUntil: null,
+          faceHash: null,
+          cards: vehicle.tag ? [vehicle.tag] : [],
         });
       }
     }

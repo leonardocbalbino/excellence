@@ -23,4 +23,5 @@ export * from './gate/cameras.schemas.js';
 export * from './gate/devices.schemas.js';
 export * from './gate/enrollment.schemas.js';
 export * from './gate/gate.schemas.js';
+export * from './gate/vehicles.schemas.js';
 export * from './gate/visitors.schemas.js';

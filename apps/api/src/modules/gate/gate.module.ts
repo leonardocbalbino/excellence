@@ -15,6 +15,7 @@ import { GateStateService } from './application/gate-state.service';
 import { MediaServer } from './application/media-server';
 import { ResidencesService } from './application/residences.service';
 import { ResidentsService } from './application/residents.service';
+import { VehiclesService } from './application/vehicles.service';
 import { VisitorFaceCleanup } from './application/visitor-cleanup';
 import { VisitorsService } from './application/visitors.service';
 import { CamerasController, MediaAuthController } from './http/cameras.controllers';
@@ -34,11 +35,12 @@ import {
   ResidentsController,
   UnitGateFeaturesController,
 } from './http/gate.controllers';
+import { VehiclesController } from './http/vehicles.controllers';
 import { VisitorsController } from './http/visitors.controllers';
 
 /**
- * Portaria (ADR 0025 a 0028): funções por condomínio (posto), unidades residenciais, pessoas,
- * cadastro facial por link, agentes locais, leitores, eventos de acesso, câmeras e visitantes.
+ * Portaria (ADR 0025 a 0029): funções por condomínio (posto), unidades residenciais, pessoas,
+ * cadastro facial por link, agentes locais, leitores, eventos de acesso, câmeras, visitantes e veículos.
  */
 @Module({
   imports: [FilesModule, NotificationsModule],
@@ -56,6 +58,7 @@ import { VisitorsController } from './http/visitors.controllers';
     CamerasController,
     MediaAuthController,
     VisitorsController,
+    VehiclesController,
   ],
   providers: [
     GateChanges,
@@ -74,6 +77,7 @@ import { VisitorsController } from './http/visitors.controllers';
     CamerasService,
     VisitorsService,
     VisitorFaceCleanup,
+    VehiclesService,
   ],
   exports: [GateFeaturesService],
 })
