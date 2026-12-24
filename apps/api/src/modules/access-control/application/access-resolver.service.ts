@@ -27,13 +27,18 @@ export class AccessResolver {
 
   async resolve(userId: string, companyId: string): Promise<UserAccess | null> {
     // Roda antes de existir contexto de requisição: filtra a empresa explicitamente.
-    const user = await this.prisma.user.findFirst({
-      where: { id: userId, companyId },
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
       select: {
+        companyId: true,
         isActive: true,
         mfaEnabled: true,
         mustChangePassword: true,
         isSuperAdmin: true,
+        // Escopo own_unit: o posto do cadastro de funcionário (porteiro).
+        employee: { select: { unitId: true } },
+        // Quem mora (síndico, morador): condomínio e unidade do cadastro de morador (ADR 0031).
+        resident: { select: { unitId: true, residenceId: true, isActive: true } },
         userRoles: {
           select: {
             role: {
@@ -48,6 +53,9 @@ export class AccessResolver {
       },
     });
     if (!user) return null;
+    // Em outra empresa, só o super admin da plataforma (ADR 0030), com o catálogo todo.
+    const visiting = user.companyId !== companyId;
+    if (visiting && !user.isSuperAdmin) return null;
 
     const scopesByPermission = new Map<Permission, RoleScope[]>();
     // TODO(mfa): MFA desligado temporariamente até validar com o cliente (ver AuthService.login).
@@ -65,8 +73,16 @@ export class AccessResolver {
     }
 
     const permissions = new Map<Permission, DataScope>();
-    for (const [permission, scopes] of scopesByPermission)
-      permissions.set(permission, mergeScopes(scopes));
+    // Perfis e cadastro de funcionário são da empresa do cadastro: fora dela não valem.
+    if (!visiting) {
+      const resident = user.resident?.isActive ? user.resident : null;
+      const ownUnitId = user.employee?.unitId ?? resident?.unitId ?? null;
+      const ownResidence = resident?.residenceId
+        ? { id: resident.residenceId, unitId: resident.unitId }
+        : null;
+      for (const [permission, scopes] of scopesByPermission)
+        permissions.set(permission, mergeScopes(scopes, ownUnitId, ownResidence));
+    }
     // Super admin (desenvolvedor): todo o catálogo, com escopo de empresa.
     if (user.isSuperAdmin) {
       const companyWide = mergeScopes([{ type: 'company' }]);

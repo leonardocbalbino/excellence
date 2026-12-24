@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { type Href, router } from 'expo-router';
+import { type Href, Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -55,7 +55,21 @@ function until(at: string, now: Date): string {
 }
 
 /** Início: a hora, como está o dia no ponto, a próxima ronda e atalhos. */
+/** Quem mora (sem cadastro de funcionário) cai direto na portaria (ADR 0031). */
 export default function HomeScreen() {
+  const api = useApi();
+  const access = useQuery({ queryKey: accessQueryKey, queryFn: () => api.access.mine() });
+  if (access.data && !access.data.hasEmployeeRecord) {
+    return (
+      <Redirect
+        href={access.data.permissions.includes('gate:read') ? '/portaria' : '/visitantes'}
+      />
+    );
+  }
+  return <EmployeeHome />;
+}
+
+function EmployeeHome() {
   const api = useApi();
   const session = useSession();
   const c = useColors();

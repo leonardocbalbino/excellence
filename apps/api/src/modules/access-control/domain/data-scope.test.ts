@@ -21,6 +21,8 @@ describe('mergeScopes', () => {
       departmentIds: [D1],
       ownTeam: true,
       self: false,
+      residenceIds: [],
+      residenceUnitIds: [],
     });
   });
 
@@ -31,6 +33,15 @@ describe('mergeScopes', () => {
       ...EMPTY_SCOPE,
       companyWide: true,
     });
+  });
+
+  it('posto onde trabalha vira o posto do cadastro de funcionário', () => {
+    expect(mergeScopes([{ type: 'own_unit' }, { type: 'unit', unitId: U2 }], U1).unitIds).toEqual([
+      U1,
+      U2,
+    ]);
+    // Sem cadastro de funcionário (ou sem posto), o escopo não dá acesso a nada.
+    expect(isEmptyScope(mergeScopes([{ type: 'own_unit' }]))).toBe(true);
   });
 
   it('sem escopos resulta em escopo vazio', () => {

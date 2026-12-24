@@ -1,4 +1,4 @@
-import { HttpStatus, /* Inject, */ Injectable } from '@nestjs/common';
+import { HttpStatus, /* Inject, */ Injectable, NotFoundException } from '@nestjs/common';
 import {
   type AuthClient,
   type AuthenticatedResponse,
@@ -46,6 +46,7 @@ interface UserRecord {
   name: string;
   email: string;
   mfaEnabled: boolean;
+  isSuperAdmin: boolean;
 }
 
 @Injectable()
@@ -172,7 +173,48 @@ export class AuthService {
       throw error;
     }
     const user = await this.findActiveUser(rotated.userId);
+    // Sessão em outra empresa só vale para o super admin da plataforma (ADR 0030).
+    if (rotated.companyId !== user.companyId && !user.isSuperAdmin) {
+      await this.refreshTokens.revokeFamily(rotated.familyId, 'user_inactive');
+      throw invalidRefreshToken();
+    }
     return this.sessionFor(user, rotated, client);
+  }
+
+  /**
+   * Super admin da plataforma entra em outra empresa (suporte) ou volta para a sua: a sessão
+   * atual é encerrada e uma nova, presa à empresa escolhida, começa. Fica na auditoria das
+   * duas empresas.
+   */
+  async switchCompany(
+    principal: AuthPrincipal,
+    companyId: string,
+    meta: ClientMetadata,
+  ): Promise<SessionResult> {
+    const user = await this.findActiveUser(principal.userId);
+    if (!user.isSuperAdmin) {
+      throw new ProblemException({
+        type: ProblemType.Forbidden,
+        title: 'Forbidden',
+        status: HttpStatus.FORBIDDEN,
+        detail: 'Só o super admin da plataforma troca de empresa.',
+      });
+    }
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { id: true, name: true },
+    });
+    if (!company) throw new NotFoundException('Empresa não encontrada.');
+    if (principal.sessionId) {
+      await this.refreshTokens.revokeFamily(principal.sessionId, 'company_switch');
+    }
+    const refresh = await this.refreshTokens.issue({ id: user.id, companyId }, meta);
+    const metadata = { fromCompanyId: principal.companyId, toCompanyId: companyId };
+    await this.recordAuth('platform.company_entered', { id: user.id, companyId }, meta, metadata);
+    if (companyId !== user.companyId) {
+      await this.recordAuth('platform.company_entered', user, meta, metadata);
+    }
+    return this.sessionFor(user, refresh, 'web');
   }
 
   async logout(refreshToken: string | undefined, meta: ClientMetadata): Promise<void> {
@@ -188,7 +230,7 @@ export class AuthService {
   }
 
   async me(principal: AuthPrincipal): Promise<AuthUser> {
-    return toAuthUser(await this.findActiveUser(principal.userId));
+    return toAuthUser(await this.findActiveUser(principal.userId), principal.companyId);
   }
 
   private async createSession(
@@ -233,7 +275,7 @@ export class AuthService {
   ): Promise<SessionResult> {
     const access = await this.tokens.issueAccessToken({
       userId: user.id,
-      companyId: user.companyId,
+      companyId: refresh.companyId,
       sessionId: refresh.familyId,
     });
     return {
@@ -241,7 +283,7 @@ export class AuthService {
         status: 'authenticated',
         accessToken: access.token,
         expiresIn: access.expiresIn,
-        user: toAuthUser(user),
+        user: toAuthUser(user, refresh.companyId),
       },
       refresh,
       client,
@@ -264,13 +306,16 @@ export class AuthService {
   }
 }
 
-function toAuthUser(user: UserRecord): AuthUser {
+/** `companyId` é a empresa da sessão; para o super admin pode diferir da do cadastro. */
+function toAuthUser(user: UserRecord, companyId: string = user.companyId): AuthUser {
   return {
     id: user.id,
-    companyId: user.companyId,
+    companyId,
     name: user.name,
     email: user.email,
     mfaEnabled: user.mfaEnabled,
+    homeCompanyId: user.companyId,
+    platformAdmin: user.isSuperAdmin,
   };
 }
 

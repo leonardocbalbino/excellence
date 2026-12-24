@@ -137,6 +137,73 @@ import {
   unitPatrolSummarySchema,
 } from '../patrols/patrols.schemas.js';
 import {
+  type CameraInput,
+  cameraInputSchema,
+  cameraSchema,
+  cameraStatusSchema,
+  cameraStreamSchema,
+} from '../gate/cameras.schemas.js';
+import {
+  accessEventSchema,
+  type AccessEventListQuery,
+  accessEventListQuerySchema,
+  type AccessPointInput,
+  accessPointInputSchema,
+  accessPointSchema,
+  gateAgentInputSchema,
+  type GateAgentInput,
+  gateAgentSchema,
+  gateAgentTokenSchema,
+} from '../gate/devices.schemas.js';
+import {
+  type FaceLinkInput,
+  faceLinkInputSchema,
+  faceLinkSchema,
+  publicEnrollmentSchema,
+  type PublicFaceSubmit,
+  publicFaceSubmitSchema,
+  type PublicFaceUpload,
+  publicFaceUploadSchema,
+} from '../gate/enrollment.schemas.js';
+import {
+  gateUnitSchema,
+  type ResidenceInput,
+  residenceInputSchema,
+  residenceSchema,
+  type ResidentInput,
+  residentInputSchema,
+  residentAccountCreatedSchema,
+  type ResidentAccountInput,
+  residentAccountInputSchema,
+  type ResidentListQuery,
+  residentSchema,
+  type UnitGateFeaturesInput,
+  unitGateFeaturesInputSchema,
+  unitGateFeaturesSchema,
+} from '../gate/gate.schemas.js';
+import {
+  type VisitorInput,
+  visitorInputSchema,
+  type VisitorListQuery,
+  visitorSchema,
+} from '../gate/visitors.schemas.js';
+import {
+  type VehicleInput,
+  vehicleInputSchema,
+  type VehicleListQuery,
+  vehicleSchema,
+  type VehicleTagInput,
+  vehicleTagInputSchema,
+} from '../gate/vehicles.schemas.js';
+import {
+  type PlatformCompanyInput,
+  platformCompanyCreatedSchema,
+  platformCompanyInputSchema,
+  platformCompanySchema,
+  type SwitchCompanyInput,
+  switchCompanyInputSchema,
+} from '../platform/platform.schemas.js';
+import {
   benefitInputSchema,
   benefitSchema,
   type EmployeeBenefitInput,
@@ -642,6 +709,236 @@ export function createApiClient(options: ApiClientOptions) {
           schema: unitPatrolSummarySchema,
         }),
     },
+    // ─── Portaria (ADR 0025) ───
+    gate: {
+      /** Condomínios com alguma função da portaria ligada, no escopo de quem consulta. */
+      units: () => request('GET', '/gate/units', { schema: z.array(gateUnitSchema) }),
+      features: (unitId: string) =>
+        request('GET', `/units/${encodeURIComponent(unitId)}/gate-features`, {
+          schema: unitGateFeaturesSchema,
+        }),
+      setFeatures: (unitId: string, input: UnitGateFeaturesInput) =>
+        request('PUT', `/units/${encodeURIComponent(unitId)}/gate-features`, {
+          body: input,
+          bodySchema: unitGateFeaturesInputSchema,
+          schema: unitGateFeaturesSchema,
+        }),
+      residences: (unitId: string) =>
+        request('GET', `/units/${encodeURIComponent(unitId)}/residences`, {
+          schema: z.array(residenceSchema),
+        }),
+      createResidence: (unitId: string, input: ResidenceInput) =>
+        request('POST', `/units/${encodeURIComponent(unitId)}/residences`, {
+          body: input,
+          bodySchema: residenceInputSchema,
+          schema: residenceSchema,
+        }),
+      updateResidence: (unitId: string, id: string, input: ResidenceInput) =>
+        request(
+          'PUT',
+          `/units/${encodeURIComponent(unitId)}/residences/${encodeURIComponent(id)}`,
+          { body: input, bodySchema: residenceInputSchema, schema: residenceSchema },
+        ),
+      removeResidence: (unitId: string, id: string) =>
+        request(
+          'DELETE',
+          `/units/${encodeURIComponent(unitId)}/residences/${encodeURIComponent(id)}`,
+        ),
+      residents: (query: ResidentListQuery) =>
+        request('GET', '/residents', { query, schema: z.array(residentSchema) }),
+      resident: (id: string) =>
+        request('GET', `/residents/${encodeURIComponent(id)}`, { schema: residentSchema }),
+      createResident: (input: ResidentInput) =>
+        request('POST', '/residents', {
+          body: input,
+          bodySchema: residentInputSchema,
+          schema: residentSchema,
+        }),
+      updateResident: (id: string, input: ResidentInput) =>
+        request('PUT', `/residents/${encodeURIComponent(id)}`, {
+          body: input,
+          bodySchema: residentInputSchema,
+          schema: residentSchema,
+        }),
+      /** Login no sistema para quem mora (morador ou síndico), com senha temporária. */
+      createResidentAccount: (residentId: string, input: ResidentAccountInput) =>
+        request('POST', `/residents/${encodeURIComponent(residentId)}/account`, {
+          body: input,
+          bodySchema: residentAccountInputSchema,
+          schema: residentAccountCreatedSchema,
+        }),
+      /** Desativa o login de quem mora (as sessões abertas caem). */
+      disableResidentAccount: (residentId: string) =>
+        request('DELETE', `/residents/${encodeURIComponent(residentId)}/account`),
+      /** Gera o link do cadastro facial (invalida o anterior) e envia por e-mail, se pedido. */
+      faceLink: (residentId: string, input: FaceLinkInput) =>
+        request('POST', `/residents/${encodeURIComponent(residentId)}/face-link`, {
+          body: input,
+          bodySchema: faceLinkInputSchema,
+          schema: faceLinkSchema,
+        }),
+      /** Apaga o rosto da pessoa (sai dos leitores na próxima sincronização). */
+      removeFace: (residentId: string) =>
+        request('DELETE', `/residents/${encodeURIComponent(residentId)}/face`),
+      facePhoto: (residentId: string) =>
+        request('GET', `/residents/${encodeURIComponent(residentId)}/face`, {
+          schema: downloadLinkSchema,
+        }),
+      vehicles: (query: VehicleListQuery) =>
+        request('GET', '/vehicles', { query, schema: z.array(vehicleSchema) }),
+      createVehicle: (input: VehicleInput) =>
+        request('POST', '/vehicles', {
+          body: input,
+          bodySchema: vehicleInputSchema,
+          schema: vehicleSchema,
+        }),
+      updateVehicle: (id: string, input: VehicleInput) =>
+        request('PUT', `/vehicles/${encodeURIComponent(id)}`, {
+          body: input,
+          bodySchema: vehicleInputSchema,
+          schema: vehicleSchema,
+        }),
+      /** Ativa (ou troca) a tag do veículo: vai para os leitores na próxima sincronização. */
+      activateVehicleTag: (id: string, input: VehicleTagInput) =>
+        request('PUT', `/vehicles/${encodeURIComponent(id)}/tag`, {
+          body: input,
+          bodySchema: vehicleTagInputSchema,
+          schema: vehicleSchema,
+        }),
+      removeVehicleTag: (id: string) =>
+        request('DELETE', `/vehicles/${encodeURIComponent(id)}/tag`, { schema: vehicleSchema }),
+      visitors: (query: VisitorListQuery) =>
+        request('GET', '/visitors', { query, schema: z.array(visitorSchema) }),
+      createVisitor: (input: VisitorInput) =>
+        request('POST', '/visitors', {
+          body: input,
+          bodySchema: visitorInputSchema,
+          schema: visitorSchema,
+        }),
+      updateVisitor: (id: string, input: VisitorInput) =>
+        request('PUT', `/visitors/${encodeURIComponent(id)}`, {
+          body: input,
+          bodySchema: visitorInputSchema,
+          schema: visitorSchema,
+        }),
+      /** Cancela a visita: o visitante sai dos leitores e o rosto é apagado. */
+      cancelVisitor: (id: string) =>
+        request('POST', `/visitors/${encodeURIComponent(id)}/cancel`, {
+          schema: visitorSchema,
+        }),
+      visitorFaceLink: (visitorId: string, input: FaceLinkInput) =>
+        request('POST', `/visitors/${encodeURIComponent(visitorId)}/face-link`, {
+          body: input,
+          bodySchema: faceLinkInputSchema,
+          schema: faceLinkSchema,
+        }),
+      removeVisitorFace: (visitorId: string) =>
+        request('DELETE', `/visitors/${encodeURIComponent(visitorId)}/face`),
+      visitorFacePhoto: (visitorId: string) =>
+        request('GET', `/visitors/${encodeURIComponent(visitorId)}/face`, {
+          schema: downloadLinkSchema,
+        }),
+      agents: (unitId: string) =>
+        request('GET', `/units/${encodeURIComponent(unitId)}/gate-agents`, {
+          schema: z.array(gateAgentSchema),
+        }),
+      createAgent: (unitId: string, input: GateAgentInput) =>
+        request('POST', `/units/${encodeURIComponent(unitId)}/gate-agents`, {
+          body: input,
+          bodySchema: gateAgentInputSchema,
+          schema: gateAgentTokenSchema,
+        }),
+      updateAgent: (id: string, input: GateAgentInput) =>
+        request('PUT', `/gate-agents/${encodeURIComponent(id)}`, {
+          body: input,
+          bodySchema: gateAgentInputSchema,
+          schema: gateAgentSchema,
+        }),
+      rotateAgentToken: (id: string) =>
+        request('POST', `/gate-agents/${encodeURIComponent(id)}/token`, {
+          schema: gateAgentTokenSchema,
+        }),
+      removeAgent: (id: string) => request('DELETE', `/gate-agents/${encodeURIComponent(id)}`),
+      accessPoints: (unitId: string) =>
+        request('GET', `/units/${encodeURIComponent(unitId)}/access-points`, {
+          schema: z.array(accessPointSchema),
+        }),
+      createAccessPoint: (unitId: string, input: AccessPointInput) =>
+        request('POST', `/units/${encodeURIComponent(unitId)}/access-points`, {
+          body: input,
+          bodySchema: accessPointInputSchema,
+          schema: accessPointSchema,
+        }),
+      updateAccessPoint: (id: string, input: AccessPointInput) =>
+        request('PUT', `/access-points/${encodeURIComponent(id)}`, {
+          body: input,
+          bodySchema: accessPointInputSchema,
+          schema: accessPointSchema,
+        }),
+      removeAccessPoint: (id: string) =>
+        request('DELETE', `/access-points/${encodeURIComponent(id)}`),
+      resyncAccessPoint: (id: string) =>
+        request('POST', `/access-points/${encodeURIComponent(id)}/resync`),
+      /** Abre a porta ou o portão pela portaria remota; devolve o evento registrado. */
+      openAccessPoint: (id: string) =>
+        request('POST', `/access-points/${encodeURIComponent(id)}/open`, {
+          schema: accessEventSchema,
+        }),
+      cameras: (unitId: string) =>
+        request('GET', `/units/${encodeURIComponent(unitId)}/cameras`, {
+          schema: z.array(cameraSchema),
+        }),
+      createCamera: (unitId: string, input: CameraInput) =>
+        request('POST', `/units/${encodeURIComponent(unitId)}/cameras`, {
+          body: input,
+          bodySchema: cameraInputSchema,
+          schema: cameraSchema,
+        }),
+      updateCamera: (id: string, input: CameraInput) =>
+        request('PUT', `/cameras/${encodeURIComponent(id)}`, {
+          body: input,
+          bodySchema: cameraInputSchema,
+          schema: cameraSchema,
+        }),
+      removeCamera: (id: string) => request('DELETE', `/cameras/${encodeURIComponent(id)}`),
+      rotateCameraKey: (id: string) =>
+        request('POST', `/cameras/${encodeURIComponent(id)}/key`, { schema: cameraSchema }),
+      /** Token de mídia e endereços para assistir (pedir de novo a cada reconexão). */
+      cameraStream: (id: string) =>
+        request('POST', `/cameras/${encodeURIComponent(id)}/stream`, {
+          schema: cameraStreamSchema,
+        }),
+      cameraStatus: (id: string) =>
+        request('GET', `/cameras/${encodeURIComponent(id)}/status`, {
+          schema: cameraStatusSchema,
+        }),
+      events: (query: AccessEventListQuery) =>
+        request('GET', '/access-events', {
+          query: accessEventListQuerySchema.parse(query),
+          schema: z.array(accessEventSchema),
+        }),
+    },
+    /** Página pública do link de cadastro (sem login). */
+    enrollment: {
+      get: (code: string) =>
+        request('GET', `/public/enrollment/${encodeURIComponent(code)}`, {
+          schema: publicEnrollmentSchema,
+          retryOnUnauthorized: false,
+        }),
+      faceUpload: (code: string, input: PublicFaceUpload) =>
+        request('POST', `/public/enrollment/${encodeURIComponent(code)}/face-upload`, {
+          body: input,
+          bodySchema: publicFaceUploadSchema,
+          schema: uploadTicketSchema,
+          retryOnUnauthorized: false,
+        }),
+      submitFace: (code: string, input: PublicFaceSubmit) =>
+        request('POST', `/public/enrollment/${encodeURIComponent(code)}/face`, {
+          body: input,
+          bodySchema: publicFaceSubmitSchema,
+          retryOnUnauthorized: false,
+        }),
+    },
     shifts: unitCatalog('/shifts', shiftSchema, shiftInputSchema),
     workSchedules: unitCatalog('/work-schedules', workScheduleSchema, workScheduleInputSchema),
     holidays: {
@@ -929,6 +1226,16 @@ export function createApiClient(options: ApiClientOptions) {
           schema: employeeImportReportSchema,
         }),
     },
+    platform: {
+      companies: () =>
+        request('GET', '/platform/companies', { schema: z.array(platformCompanySchema) }),
+      createCompany: (input: PlatformCompanyInput) =>
+        request('POST', '/platform/companies', {
+          body: input,
+          bodySchema: platformCompanyInputSchema,
+          schema: platformCompanyCreatedSchema,
+        }),
+    },
     auth: {
       login: (input: LoginRequest) =>
         request('POST', '/auth/login', {
@@ -971,6 +1278,13 @@ export function createApiClient(options: ApiClientOptions) {
           ...noRetry,
         }),
       me: () => request('GET', '/auth/me', { schema: authUserSchema }),
+      /** Super admin: troca a sessão para outra empresa (suporte). */
+      switchCompany: (input: SwitchCompanyInput) =>
+        request('POST', '/auth/switch-company', {
+          body: input,
+          bodySchema: switchCompanyInputSchema,
+          schema: authenticatedResponseSchema,
+        }),
       changePassword: (input: ChangePasswordInput) =>
         request('POST', '/auth/password', { body: input, bodySchema: changePasswordInputSchema }),
       /** Envia o link de redefinição (se o e-mail existir; a resposta é sempre a mesma). */

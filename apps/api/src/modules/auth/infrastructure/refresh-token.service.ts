@@ -15,14 +15,16 @@ export interface IssuedRefreshToken {
   token: string;
   familyId: string;
   expiresAt: Date;
+  /** Empresa da sessão (a do cadastro, ou a que o super admin escolheu). */
+  companyId: string;
 }
 
 export interface RotatedRefreshToken extends IssuedRefreshToken {
   userId: string;
-  companyId: string;
 }
 
-export type RevokeReason = 'logout' | 'reuse_detected' | 'user_inactive' | 'password_changed';
+export type RevokeReason =
+  'logout' | 'reuse_detected' | 'user_inactive' | 'password_changed' | 'company_switch';
 
 export class InvalidRefreshTokenError extends Error {
   constructor(readonly reason: string) {
@@ -70,7 +72,7 @@ export class RefreshTokenService {
         ...this.metadata(meta),
       },
     });
-    return { token, familyId, expiresAt };
+    return { token, familyId, expiresAt, companyId: user.companyId };
   }
 
   async rotate(token: string, meta: ClientMetadata): Promise<RotatedRefreshToken> {

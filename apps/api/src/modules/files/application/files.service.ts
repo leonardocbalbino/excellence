@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { GetObjectCommand, HeadObjectCommand, NotFound, type S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  NotFound,
+  PutObjectCommand,
+  type S3Client,
+} from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
@@ -121,6 +128,58 @@ export class FilesService {
       fields,
       expiresAt: new Date(now.getTime() + this.ttlSeconds * 1000).toISOString(),
     };
+  }
+
+  /**
+   * Grava um arquivo produzido pelo servidor (ex.: foto tirada pelo leitor da portaria). Já
+   * entra confirmado. Devolve o id do arquivo.
+   */
+  async store(input: {
+    purpose: FilePurpose;
+    contentType: string;
+    content: Buffer;
+    originalName: string;
+  }): Promise<string> {
+    const { companyId, userId } = RequestContext.require();
+    const id = randomUUID();
+    const now = new Date();
+    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const storageKey = `${companyId}/${input.purpose}/${now.getUTCFullYear()}/${month}/${id}`;
+    await this.s3.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: storageKey,
+        Body: input.content,
+        ContentType: input.contentType,
+      }),
+    );
+    await this.db.client.storedFile.create({
+      data: {
+        id,
+        companyId,
+        purpose: input.purpose,
+        storageKey,
+        originalName: input.originalName,
+        contentType: input.contentType,
+        sizeBytes: input.content.length,
+        uploadedBy: userId,
+        status: 'uploaded',
+        confirmedAt: now,
+      },
+    });
+    return id;
+  }
+
+  /**
+   * Apaga de vez um arquivo que não é mais usado (ex.: rosto trocado ou removido, por
+   * pedido do titular). **Não checa permissão** nem vínculos: o chamador desfaz o vínculo
+   * antes, senão o banco recusa.
+   */
+  async destroy(fileId: string): Promise<void> {
+    const file = await this.db.client.storedFile.findUnique({ where: { id: fileId } });
+    if (!file) return;
+    await this.db.client.storedFile.delete({ where: { id: fileId } });
+    await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: file.storageKey }));
   }
 
   /** Confirma que o upload chegou ao storage com o tamanho e o tipo declarados. */

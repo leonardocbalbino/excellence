@@ -10,6 +10,8 @@ import { MedicalModule } from './medical/medical.module';
 import { TimeTrackingModule } from './time-tracking/time-tracking.module';
 import { AbsencesModule } from './absences/absences.module';
 import { PatrolsModule } from './patrols/patrols.module';
+import { GateModule } from './gate/gate.module';
+import { PlatformModule } from './platform/platform.module';
 import { BenefitsModule } from './benefits/benefits.module';
 import { PayrollModule } from './payroll/payroll.module';
 import { CommunicationModule } from './communication/communication.module';
@@ -41,6 +43,8 @@ import { FilesModule } from './files/files.module';
     AnnouncementsModule,
     AbsencesModule,
     PatrolsModule,
+    GateModule,
+    PlatformModule,
     BenefitsModule,
     PayrollModule,
     CommunicationModule,

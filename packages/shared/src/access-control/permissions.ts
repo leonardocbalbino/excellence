@@ -98,6 +98,39 @@ export const PERMISSIONS = {
     description: 'Cadastrar pontos, rotas e horários de ronda e imprimir os QR codes',
     sensitive: false,
   },
+  // ─── Portaria (ADR 0025) ───
+  'gate_features:manage': {
+    description: 'Ligar e desligar as funções da portaria em cada condomínio',
+    sensitive: false,
+  },
+  'residents:read': {
+    description: 'Ver as unidades e as pessoas do condomínio (moradores, prestadores)',
+    sensitive: false,
+  },
+  'gate:read': {
+    description: 'Acompanhar a portaria: leitores, acessos e câmeras ao vivo',
+    sensitive: false,
+  },
+  'gate:open': {
+    description: 'Abrir portões e portas pela portaria remota',
+    sensitive: false,
+  },
+  'gate_devices:manage': {
+    description: 'Cadastrar agentes, leitores faciais e câmeras dos condomínios',
+    sensitive: false,
+  },
+  'residents:manage': {
+    description: 'Cadastrar unidades e pessoas do condomínio e enviar o link do cadastro facial',
+    sensitive: false,
+  },
+  'visitors:manage': {
+    description: 'Ver e cadastrar visitantes do condomínio e enviar o convite com o link da selfie',
+    sensitive: false,
+  },
+  'vehicles:manage': {
+    description: 'Cadastrar veículos do condomínio e ativar ou desativar as tags veiculares',
+    sensitive: false,
+  },
   // A trilha de auditoria revela quem acessou dados sensíveis: sua leitura também é auditada.
   'audit:read': { description: 'Consultar a trilha de auditoria', sensitive: true },
 } as const satisfies Record<string, PermissionDefinition>;
@@ -117,9 +150,22 @@ export function isPermission(value: string): value is Permission {
  * - `company`: todos os dados da empresa;
  * - `unit` / `department`: dados de uma unidade ou departamento específico;
  * - `own_team`: dados da equipe que o usuário gerencia;
- * - `self`: só os próprios dados.
+ * - `self`: só os próprios dados;
+ * - `own_unit`: o posto onde o usuário trabalha (cadastro de funcionário). É o escopo do
+ *   porteiro: ele só opera o próprio condomínio (ADR 0025). Para quem mora (síndico), vale o
+ *   condomínio do cadastro de morador;
+ * - `own_residence`: a unidade residencial de quem mora (morador, ADR 0031). Só vale nas telas
+ *   da portaria que separam por unidade: visitantes, veículos, pessoas e acessos.
  */
-export const scopeTypeSchema = z.enum(['company', 'unit', 'department', 'own_team', 'self']);
+export const scopeTypeSchema = z.enum([
+  'company',
+  'unit',
+  'department',
+  'own_team',
+  'self',
+  'own_unit',
+  'own_residence',
+]);
 export type ScopeType = z.infer<typeof scopeTypeSchema>;
 
 export const roleScopeSchema = z.discriminatedUnion('type', [
@@ -128,5 +174,7 @@ export const roleScopeSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('department'), departmentId: z.uuid() }),
   z.object({ type: z.literal('own_team') }),
   z.object({ type: z.literal('self') }),
+  z.object({ type: z.literal('own_unit') }),
+  z.object({ type: z.literal('own_residence') }),
 ]);
 export type RoleScope = z.infer<typeof roleScopeSchema>;

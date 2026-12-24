@@ -40,6 +40,10 @@ export const authUserSchema = z.object({
   name: z.string(),
   email: z.string(),
   mfaEnabled: z.boolean(),
+  /** Empresa do cadastro; difere de companyId quando o super admin entrou em outra. */
+  homeCompanyId: z.uuid().optional(),
+  /** Super admin da plataforma (vê e entra em todas as empresas). */
+  platformAdmin: z.boolean().optional(),
 });
 export type AuthUser = z.infer<typeof authUserSchema>;
 

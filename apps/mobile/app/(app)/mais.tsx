@@ -75,12 +75,20 @@ export default function MoreScreen() {
   const { session } = useServices();
   const queryClient = useQueryClient();
   const state = useSession();
-  const feed = useQuery({ queryKey: feedKey, queryFn: () => api.announcements.feed() });
+  const access = useQuery({ queryKey: accessQueryKey, queryFn: () => api.access.mine() });
+  // Morador e síndico (sem cadastro de funcionário) não têm RH, espelho nem comunicados.
+  const employee = access.data?.hasEmployeeRecord ?? false;
+  const feed = useQuery({
+    queryKey: feedKey,
+    queryFn: () => api.announcements.feed(),
+    enabled: employee,
+  });
   const unread = useQuery({
     queryKey: conversationsUnreadKey,
     queryFn: () => api.conversations.myUnread(),
+    enabled: employee,
   });
-  const access = useQuery({ queryKey: accessQueryKey, queryFn: () => api.access.mine() });
+  const canVisitors = access.data?.permissions.includes('visitors:manage') ?? false;
   const canSupervisePatrols = access.data?.permissions.includes('patrols:read') ?? false;
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioOn, setBioOn] = useState(false);
@@ -137,24 +145,34 @@ export default function MoreScreen() {
         </Card>
       ) : null}
 
+      {employee && canVisitors ? (
+        <Card index={1}>
+          <Item label="Visitantes" icon="people-outline" to="/visitantes" last />
+        </Card>
+      ) : null}
+
       <Card index={1}>
-        <Item
-          label="Falar com o RH"
-          icon="chatbubbles-outline"
-          to="/atendimento"
-          {...(unread.data && unread.data.conversations > 0
-            ? { badge: `${String(unread.data.conversations)} com resposta` }
-            : {})}
-        />
-        <Item label="Espelho de ponto" icon="calendar-outline" to="/espelho" />
-        <Item
-          label="Comunicados"
-          icon="megaphone-outline"
-          to="/comunicados"
-          {...(feed.data && feed.data.pending > 0
-            ? { badge: `${String(feed.data.pending)} novos` }
-            : {})}
-        />
+        {employee ? (
+          <>
+            <Item
+              label="Falar com o RH"
+              icon="chatbubbles-outline"
+              to="/atendimento"
+              {...(unread.data && unread.data.conversations > 0
+                ? { badge: `${String(unread.data.conversations)} com resposta` }
+                : {})}
+            />
+            <Item label="Espelho de ponto" icon="calendar-outline" to="/espelho" />
+            <Item
+              label="Comunicados"
+              icon="megaphone-outline"
+              to="/comunicados"
+              {...(feed.data && feed.data.pending > 0
+                ? { badge: `${String(feed.data.pending)} novos` }
+                : {})}
+            />
+          </>
+        ) : null}
         <Item label="Meu perfil" icon="person-outline" to="/perfil" last />
       </Card>
 

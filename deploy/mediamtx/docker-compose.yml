@@ -1,0 +1,16 @@
+# Servidor de vídeo da portaria (ADR 0027). Uso na VPS:
+#   cd /var/www/projetos/repo/excellence/mediamtx && PUBLIC_IP=169.58.37.26 docker compose up -d
+# Rede do host: o MediaMTX chama a API em 127.0.0.1:3200 e a API chama o MediaMTX em
+# 127.0.0.1:9997, sem expor a API de controle.
+name: excellence-mediamtx
+
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.21.3
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    environment:
+      # IP público, para o WebRTC funcionar atrás de NAT.
+      MTX_WEBRTCADDITIONALHOSTS: ${PUBLIC_IP:?defina PUBLIC_IP}

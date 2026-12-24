@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeftRightIcon,
   BellIcon,
+  Building2Icon,
   CheckIcon,
   ChevronsUpDownIcon,
   // KeyRoundIcon, // TODO(mfa)
@@ -28,6 +29,7 @@ import { myFeedQueryKey } from '@/features/announcements/labels';
 // TODO(mfa): reativar junto com o MFA.
 // import { MFA_SETUP_PATH } from '@/features/auth/require-auth';
 import { useApi, useServices, useSession } from '@/lib/services';
+import { SupportBanner } from './support-banner';
 import { type ThemePreference, useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -183,6 +185,7 @@ function PersonalShell({ access }: { access: MyAccess | undefined }) {
         ) : null}
       </header>
       <main id="conteudo" className="mx-auto max-w-7xl min-w-0 px-4 py-6 md:px-8 md:py-8">
+        <SupportBanner />
         <Outlet />
       </main>
     </div>
@@ -312,6 +315,14 @@ function AccountMenu({
             ))}
           </DropdownMenu.RadioGroup>
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
+          {state.user.platformAdmin ? (
+            <DropdownMenu.Item asChild className={menuItemClass}>
+              <Link to="/plataforma/empresas" onClick={onNavigate}>
+                <Building2Icon className="size-4" aria-hidden="true" />
+                Empresas da plataforma
+              </Link>
+            </DropdownMenu.Item>
+          ) : null}
           <DropdownMenu.Item asChild className={menuItemClass}>
             <Link to="/perfil" onClick={onNavigate}>
               <UserRoundIcon className="size-4" aria-hidden="true" />
@@ -417,6 +428,7 @@ function ManagementShell({ access }: { access: MyAccess | undefined }) {
       </aside>
 
       <main id="conteudo" className="min-w-0 px-4 py-6 md:px-8 md:py-8 print:p-0">
+        <SupportBanner />
         <Outlet />
       </main>
     </div>

@@ -23,6 +23,9 @@ export const SEED_ROLE_IDS: Record<RoleTemplate['key'], string> = {
   hr: '01900000-0000-7000-8000-000000000202',
   manager: '01900000-0000-7000-8000-000000000203',
   employee: '01900000-0000-7000-8000-000000000204',
+  porter: '01900000-0000-7000-8000-000000000205',
+  syndic: '01900000-0000-7000-8000-000000000206',
+  resident: '01900000-0000-7000-8000-000000000207',
 };
 
 export const SEED_UNITS = {
@@ -190,6 +193,7 @@ export async function seed(prisma: PrismaClient, password: string): Promise<void
       description: template.description,
       requiresMfa: template.requiresMfa,
       isSystem: true,
+      templateKey: template.key,
     };
     await prisma.$transaction([
       prisma.role.upsert({ where: { id }, update: data, create: { id, companyId, ...data } }),

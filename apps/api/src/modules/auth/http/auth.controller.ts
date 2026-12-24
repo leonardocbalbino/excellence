@@ -21,6 +21,7 @@ import {
   mfaSetupResponseSchema,
   refreshRequestSchema,
 } from '@excellence/shared';
+import { switchCompanyInputSchema } from '@excellence/shared';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { ZodBody, ZodResponse } from '../../../common/openapi/zod-openapi';
@@ -143,6 +144,23 @@ export class AuthController {
   ): Promise<AuthenticatedResponse> {
     const token = body.refreshToken ?? readRefreshCookie(req) ?? '';
     const session = await this.auth.refresh(token, body.client, metadataOf(req));
+    res.setHeader('Cache-Control', 'no-store');
+    return this.deliver(res, session);
+  }
+
+  @Post('switch-company')
+  @AnyAuthenticated()
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Super admin: troca a sessão para outra empresa (suporte)' })
+  @ZodResponse(HttpStatus.OK, authenticatedResponseSchema)
+  async switchCompany(
+    @CurrentPrincipal() principal: AuthPrincipal,
+    @ZodBody(switchCompanyInputSchema) body: z.output<typeof switchCompanyInputSchema>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthenticatedResponse> {
+    const session = await this.auth.switchCompany(principal, body.companyId, metadataOf(req));
     res.setHeader('Cache-Control', 'no-store');
     return this.deliver(res, session);
   }

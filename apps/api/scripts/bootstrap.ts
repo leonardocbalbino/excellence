@@ -82,6 +82,7 @@ async function main(): Promise<void> {
           description: template.description,
           requiresMfa: template.requiresMfa,
           isSystem: true,
+          templateKey: template.key,
         },
         select: { id: true },
       });
