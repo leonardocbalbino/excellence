@@ -78,6 +78,20 @@ export const envSchema = z.object({
   MAIL_FROM: z.string().min(3).default('Excellence <nao-responda@excellence.local>'),
   // Endereço público do site (ex.: https://gestaoexcellence.com.br): links dos e-mails.
   WEB_APP_URL: z.url().optional(),
+
+  // Câmeras da portaria (ADR 0027): servidor de vídeo MediaMTX. Sem MEDIAMTX_API_URL, as
+  // câmeras ficam cadastradas, mas não tocam.
+  MEDIAMTX_API_URL: z.url().optional(),
+  // Base pública do vídeo (o nginx repassa /media/webrtc e /media/hls ao MediaMTX).
+  MEDIA_PUBLIC_URL: z.url().optional(),
+  // Endereço RTMP que o DVR usa para enviar o vídeo (ex.: rtmp://gestaoexcellence.com.br:1935).
+  RTMP_PUBLIC_URL: z
+    .string()
+    .regex(/^rtmps?:\/\/.+/)
+    .optional(),
+  MEDIA_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(1800),
+  // De onde o MediaMTX chama a autorização (prefixos de IP). Padrão: a própria máquina.
+  MEDIAMTX_AUTH_ALLOW: z.string().default('127.0.0.1,::1,::ffff:127.0.0.1'),
 });
 
 export type Env = z.infer<typeof envSchema>;

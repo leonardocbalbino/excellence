@@ -86,6 +86,7 @@ model Company {
   accessPoints         AccessPoint[]
   accessEvents         AccessEvent[]
   gateEnrollmentLinks  GateEnrollmentLink[]
+  cameras              Camera[]
 
   @@map("companies")
 }
@@ -418,6 +419,7 @@ model Unit {
   accessPoints        AccessPoint[]
   accessEvents        AccessEvent[]
   gateEnrollmentLinks GateEnrollmentLink[]
+  cameras             Camera[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -1811,4 +1813,47 @@ model GateEnrollmentLink {
   @@index([residentId])
   @@index([unitId])
   @@map("gate_enrollment_links")
+}
+
+// ─── Portaria: câmeras (ADR 0027) ────────────────────────────────────────────────────
+
+enum CameraMode {
+  push
+  pull
+
+  @@map("camera_mode")
+}
+
+enum RtspTransport {
+  tcp
+  udp
+  automatic
+
+  @@map("rtsp_transport")
+}
+
+/// Câmera do DVR do condomínio. O id é o nome do caminho no servidor de vídeo (MediaMTX).
+model Camera {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  companyId       String        @map("company_id") @db.Uuid
+  unitId          String        @map("unit_id") @db.Uuid
+  name            String
+  mode            CameraMode
+  // pull: endereço RTSP do DVR (tem a senha), cifrado.
+  sourceUrlSealed String?       @map("source_url_sealed")
+  rtspTransport   RtspTransport @default(tcp) @map("rtsp_transport")
+  onDemand        Boolean       @default(true) @map("on_demand")
+  // push: chave exigida do DVR ao enviar o vídeo.
+  streamKey       String        @map("stream_key")
+  enabled         Boolean       @default(true)
+  position        Int           @default(0)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id])
+  unit    Unit    @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
+
+  @@unique([id, companyId])
+  @@index([unitId, position])
+  @@map("cameras")
 }

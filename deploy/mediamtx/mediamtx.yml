@@ -1,0 +1,35 @@
+# Servidor de vídeo das câmeras da portaria (ADR 0027), vindo do stream-camera.
+# Só o que difere do padrão. As câmeras NÃO ficam aqui: a API cria os caminhos (um por câmera,
+# com o id dela) pela API de controle, e confere cada publicação ou visualização.
+
+logLevel: info
+
+# ---- Autorização: toda publicação e visualização passa pela API do Excellence ----
+authMethod: http
+# Produção (porta 3200). Para o staging, uma segunda cópia com outras portas e a 3201.
+authHTTPAddress: http://127.0.0.1:3200/api/v1/gate/media/auth
+authHTTPExclude:
+  - action: api
+  - action: metrics
+  - action: pprof
+
+# ---- API de controle (usada pela API do Excellence), só na própria máquina ----
+api: true
+apiAddress: 127.0.0.1:9997
+
+# ---- Entrada ----
+rtmp: true # o DVR envia o vídeo aqui (modo push)
+rtmpAddress: :1935
+rtsp: true
+rtspAddress: 127.0.0.1:8554
+
+# ---- Saída (o nginx repassa /media/webrtc e /media/hls) ----
+webrtc: true
+webrtcAddress: 127.0.0.1:8889
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8190
+hls: true
+hlsAddress: 127.0.0.1:8888
+
+# Sem "all_others": só existem as câmeras cadastradas.
+paths: {}

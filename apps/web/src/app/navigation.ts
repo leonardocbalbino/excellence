@@ -7,6 +7,7 @@ import {
   CalendarRangeIcon,
   ClipboardCheckIcon,
   ClockIcon,
+  CctvIcon,
   DoorOpenIcon,
   ScanFaceIcon,
   ServerIcon,
@@ -131,6 +132,12 @@ export const MANAGEMENT_NAV: readonly NavSection[] = [
   {
     title: 'Portaria',
     items: [
+      {
+        label: 'Ao vivo',
+        to: '/portaria/ao-vivo',
+        icon: CctvIcon,
+        permission: 'gate:read',
+      },
       {
         label: 'Acessos',
         to: '/portaria/acessos',

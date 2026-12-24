@@ -145,3 +145,37 @@ workflows.
 pm2 logs excellence-api-prod
 curl -s localhost:3200/health/ready   # database, redis e storage
 ```
+
+## Portaria: agentes e câmeras (ADR 0026 e 0027)
+
+**Agentes dos condomínios (WebSocket)**
+
+- Os agentes conectam em `wss://<site>/api/v1/gate/agent/ws`.
+- Os `nginx-*.conf` têm o bloco que repassa o `Upgrade`. Depois de mudar o arquivo, copie de
+  novo para `/etc/nginx/sites-available/` e rode `sudo nginx -t && sudo systemctl reload nginx`.
+- Nada mais muda na VPS: o agente roda no condomínio (`apps/agent/README.md`).
+
+**Câmeras (servidor de vídeo MediaMTX, opcional)**
+
+1. Copie `deploy/mediamtx/` para `/var/www/projetos/repo/excellence/mediamtx/` e suba o
+   servidor:
+
+   ```bash
+   PUBLIC_IP=169.58.37.26 docker compose up -d
+   ```
+
+2. Libere no firewall:
+   - `1935/tcp`: os DVRs enviam o vídeo por RTMP;
+   - `8189/udp` e `8190/tcp`: mídia do WebRTC.
+
+   As portas 8888/8889 (HLS e WebRTC) só escutam em `127.0.0.1` e passam pelo nginx em
+   `/media/`.
+
+3. No `secrets.env` da produção, preencha `MEDIAMTX_API_URL`, `MEDIA_PUBLIC_URL` e
+   `RTMP_PUBLIC_URL` (veja o `secrets.env.example`). Depois rode `pm2 reload`.
+
+Sem essas variáveis, as câmeras ficam cadastradas, mas a tela mostra que o servidor de vídeo
+não está configurado.
+
+O MediaMTX deste diretório atende só a produção. Para o staging, use uma segunda cópia com
+outras portas e `authHTTPAddress` na 3201.

@@ -137,6 +137,13 @@ import {
   unitPatrolSummarySchema,
 } from '../patrols/patrols.schemas.js';
 import {
+  type CameraInput,
+  cameraInputSchema,
+  cameraSchema,
+  cameraStatusSchema,
+  cameraStreamSchema,
+} from '../gate/cameras.schemas.js';
+import {
   accessEventSchema,
   type AccessEventListQuery,
   accessEventListQuerySchema,
@@ -787,6 +794,34 @@ export function createApiClient(options: ApiClientOptions) {
       openAccessPoint: (id: string) =>
         request('POST', `/access-points/${encodeURIComponent(id)}/open`, {
           schema: accessEventSchema,
+        }),
+      cameras: (unitId: string) =>
+        request('GET', `/units/${encodeURIComponent(unitId)}/cameras`, {
+          schema: z.array(cameraSchema),
+        }),
+      createCamera: (unitId: string, input: CameraInput) =>
+        request('POST', `/units/${encodeURIComponent(unitId)}/cameras`, {
+          body: input,
+          bodySchema: cameraInputSchema,
+          schema: cameraSchema,
+        }),
+      updateCamera: (id: string, input: CameraInput) =>
+        request('PUT', `/cameras/${encodeURIComponent(id)}`, {
+          body: input,
+          bodySchema: cameraInputSchema,
+          schema: cameraSchema,
+        }),
+      removeCamera: (id: string) => request('DELETE', `/cameras/${encodeURIComponent(id)}`),
+      rotateCameraKey: (id: string) =>
+        request('POST', `/cameras/${encodeURIComponent(id)}/key`, { schema: cameraSchema }),
+      /** Token de mídia e endereços para assistir (pedir de novo a cada reconexão). */
+      cameraStream: (id: string) =>
+        request('POST', `/cameras/${encodeURIComponent(id)}/stream`, {
+          schema: cameraStreamSchema,
+        }),
+      cameraStatus: (id: string) =>
+        request('GET', `/cameras/${encodeURIComponent(id)}/status`, {
+          schema: cameraStatusSchema,
         }),
       events: (query: AccessEventListQuery) =>
         request('GET', '/access-events', {

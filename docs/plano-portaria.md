@@ -1,6 +1,6 @@
 # Plano: portaria, câmeras, facial e tags dentro do Excellence
 
-- **Status:** proposta, aguardando as respostas da seção 7
+- **Status:** em construção no branch feat/super-admin. Feitas: fases 1, 2 e 3 (ADRs 0025, 0026 e 0027). Nada foi para produção ainda.
 - **Data:** 2026-12-23
 - **Layout:** quadro "Excellence Portaria — layout" (site, link público e app), feito no visual atual do Excellence
 

@@ -35,6 +35,7 @@ import { applyFieldErrors } from '@/lib/form-errors';
 import { emptyToNull } from '@/lib/form-values';
 import { formatDateTime } from '@/lib/format';
 import { errorMessage, useApi } from '@/lib/services';
+import { CamerasCard } from './cameras-card';
 import { GatePageHeader, GateUnitBody } from './gate-unit';
 import { useGateUnit } from './use-gate-unit';
 import { accessPointsQueryKey, gateAgentsQueryKey } from './query-keys';
@@ -49,17 +50,23 @@ export function EquipmentPage() {
     <div className="space-y-6">
       <GatePageHeader
         title="Equipamentos"
-        description="Agentes locais e leitores faciais de cada condomínio."
+        description="Agentes locais, leitores faciais e câmeras de cada condomínio."
         gate={gate}
       />
       <GateUnitBody gate={gate}>
-        {(unit) => <UnitEquipment key={unit.id} unitId={unit.id} />}
+        {(unit) => (
+          <UnitEquipment
+            key={unit.id}
+            unitId={unit.id}
+            camerasEnabled={unit.enabled.includes('cameras')}
+          />
+        )}
       </GateUnitBody>
     </div>
   );
 }
 
-function UnitEquipment({ unitId }: { unitId: string }) {
+function UnitEquipment({ unitId, camerasEnabled }: { unitId: string; camerasEnabled: boolean }) {
   const api = useApi();
   const agents = useQuery({
     queryKey: [...gateAgentsQueryKey, unitId],
@@ -71,6 +78,7 @@ function UnitEquipment({ unitId }: { unitId: string }) {
       <AgentsCard unitId={unitId} agents={agents.data} loading={agents.isPending} />
       {agents.isError ? <Alert variant="destructive">{errorMessage(agents.error)}</Alert> : null}
       <AccessPointsCard unitId={unitId} agents={agents.data ?? []} />
+      <CamerasCard unitId={unitId} enabled={camerasEnabled} />
     </div>
   );
 }
