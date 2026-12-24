@@ -27,9 +27,10 @@ export class AccessResolver {
 
   async resolve(userId: string, companyId: string): Promise<UserAccess | null> {
     // Roda antes de existir contexto de requisição: filtra a empresa explicitamente.
-    const user = await this.prisma.user.findFirst({
-      where: { id: userId, companyId },
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
       select: {
+        companyId: true,
         isActive: true,
         mfaEnabled: true,
         mustChangePassword: true,
@@ -50,6 +51,9 @@ export class AccessResolver {
       },
     });
     if (!user) return null;
+    // Em outra empresa, só o super admin da plataforma (ADR 0030), com o catálogo todo.
+    const visiting = user.companyId !== companyId;
+    if (visiting && !user.isSuperAdmin) return null;
 
     const scopesByPermission = new Map<Permission, RoleScope[]>();
     // TODO(mfa): MFA desligado temporariamente até validar com o cliente (ver AuthService.login).
@@ -67,8 +71,11 @@ export class AccessResolver {
     }
 
     const permissions = new Map<Permission, DataScope>();
-    for (const [permission, scopes] of scopesByPermission)
-      permissions.set(permission, mergeScopes(scopes, user.employee?.unitId ?? null));
+    // Perfis e cadastro de funcionário são da empresa do cadastro: fora dela não valem.
+    if (!visiting) {
+      for (const [permission, scopes] of scopesByPermission)
+        permissions.set(permission, mergeScopes(scopes, user.employee?.unitId ?? null));
+    }
     // Super admin (desenvolvedor): todo o catálogo, com escopo de empresa.
     if (user.isSuperAdmin) {
       const companyWide = mergeScopes([{ type: 'company' }]);

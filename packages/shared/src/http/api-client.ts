@@ -193,6 +193,14 @@ import {
   vehicleTagInputSchema,
 } from '../gate/vehicles.schemas.js';
 import {
+  type PlatformCompanyInput,
+  platformCompanyCreatedSchema,
+  platformCompanyInputSchema,
+  platformCompanySchema,
+  type SwitchCompanyInput,
+  switchCompanyInputSchema,
+} from '../platform/platform.schemas.js';
+import {
   benefitInputSchema,
   benefitSchema,
   type EmployeeBenefitInput,
@@ -1205,6 +1213,16 @@ export function createApiClient(options: ApiClientOptions) {
           schema: employeeImportReportSchema,
         }),
     },
+    platform: {
+      companies: () =>
+        request('GET', '/platform/companies', { schema: z.array(platformCompanySchema) }),
+      createCompany: (input: PlatformCompanyInput) =>
+        request('POST', '/platform/companies', {
+          body: input,
+          bodySchema: platformCompanyInputSchema,
+          schema: platformCompanyCreatedSchema,
+        }),
+    },
     auth: {
       login: (input: LoginRequest) =>
         request('POST', '/auth/login', {
@@ -1247,6 +1265,13 @@ export function createApiClient(options: ApiClientOptions) {
           ...noRetry,
         }),
       me: () => request('GET', '/auth/me', { schema: authUserSchema }),
+      /** Super admin: troca a sessão para outra empresa (suporte). */
+      switchCompany: (input: SwitchCompanyInput) =>
+        request('POST', '/auth/switch-company', {
+          body: input,
+          bodySchema: switchCompanyInputSchema,
+          schema: authenticatedResponseSchema,
+        }),
       changePassword: (input: ChangePasswordInput) =>
         request('POST', '/auth/password', { body: input, bodySchema: changePasswordInputSchema }),
       /** Envia o link de redefinição (se o e-mail existir; a resposta é sempre a mesma). */

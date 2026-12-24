@@ -211,6 +211,10 @@ export const routes: RouteObject[] = [
             'residents:read',
           ),
           management(
+            'plataforma/empresas',
+            async () => (await import('@/features/platform/companies-page')).CompaniesPage,
+          ),
+          management(
             'portaria/veiculos',
             async () => (await import('@/features/gate/vehicles-page')).VehiclesPage,
             'residents:read',

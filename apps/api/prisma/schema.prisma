@@ -113,8 +113,8 @@ model User {
   mfaEnabledAt       DateTime? @map("mfa_enabled_at") @db.Timestamptz(6)
   // Senha temporária (conta criada pelo RH): o acesso fica restrito até a troca.
   mustChangePassword Boolean   @default(false) @map("must_change_password")
-  // Conta de desenvolvedor: tem todas as permissões, com escopo de empresa, inclusive as
-  // que surgirem em módulos novos. Não depende de perfil; só se liga direto no banco.
+  // Super admin da plataforma (ADR 0030): todas as permissões, com escopo de empresa, em
+  // qualquer empresa (lista, cria e entra para suporte). Só se liga direto no banco.
   isSuperAdmin       Boolean   @default(false) @map("is_super_admin")
   // Foto de perfil (arquivo com a finalidade avatar).
   avatarFileId       String?   @map("avatar_file_id") @db.Uuid
