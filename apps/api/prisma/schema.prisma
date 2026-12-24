@@ -87,6 +87,7 @@ model Company {
   accessEvents         AccessEvent[]
   gateEnrollmentLinks  GateEnrollmentLink[]
   cameras              Camera[]
+  visitors             Visitor[]
 
   @@map("companies")
 }
@@ -131,6 +132,7 @@ model User {
   pushDevices          PushDevice[]
   avatarFile           StoredFile?           @relation("UserAvatar", fields: [avatarFileId, companyId], references: [id, companyId], onDelete: Restrict)
   openedAccessEvents   AccessEvent[]         @relation("AccessEventOpenedBy")
+  invitedVisitors      Visitor[]             @relation("VisitorInvitedBy")
   conversationMessages ConversationMessage[]
   resolvedOccurrences  PatrolOccurrence[]    @relation("OccurrenceResolver")
 
@@ -364,6 +366,7 @@ model StoredFile {
   patrolOccurrences    PatrolOccurrence[]
   patrolRunPhotos      PatrolRunPhoto[]
   residentFaces        Resident[]            @relation("ResidentFace")
+  visitorFaces         Visitor[]             @relation("VisitorFace")
   accessEventSnapshots AccessEvent[]         @relation("AccessEventSnapshot")
 
   @@unique([id, companyId])
@@ -420,6 +423,7 @@ model Unit {
   accessEvents        AccessEvent[]
   gateEnrollmentLinks GateEnrollmentLink[]
   cameras             Camera[]
+  visitors            Visitor[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -1619,6 +1623,7 @@ model Residence {
   company   Company    @relation(fields: [companyId], references: [id])
   unit      Unit       @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
   residents Resident[]
+  visitors  Visitor[]
 
   @@unique([id, companyId])
   @@index([unitId])
@@ -1759,6 +1764,7 @@ model AccessEvent {
   unitId         String            @map("unit_id") @db.Uuid
   accessPointId  String?           @map("access_point_id") @db.Uuid
   residentId     String?           @map("resident_id") @db.Uuid
+  visitorId      String?           @map("visitor_id") @db.Uuid
   result         AccessEventResult
   method         AccessMethod
   // UserID informado pelo leitor (mesmo sem pessoa encontrada).
@@ -1775,11 +1781,13 @@ model AccessEvent {
   // FK simples: excluir o leitor mantém o histórico, sem o vínculo.
   accessPoint  AccessPoint? @relation(fields: [accessPointId], references: [id], onDelete: SetNull)
   resident     Resident?    @relation(fields: [residentId, companyId], references: [id, companyId], onDelete: Restrict)
+  visitor      Visitor?     @relation(fields: [visitorId, companyId], references: [id, companyId], onDelete: Restrict)
   snapshotFile StoredFile?  @relation("AccessEventSnapshot", fields: [snapshotFileId, companyId], references: [id, companyId], onDelete: Restrict)
   openedByUser User?        @relation("AccessEventOpenedBy", fields: [openedBy], references: [id], onDelete: Restrict)
 
   @@index([unitId, occurredAt(sort: Desc)])
   @@index([residentId, occurredAt(sort: Desc)])
+  @@index([visitorId, occurredAt(sort: Desc)])
   @@index([accessPointId])
   @@map("access_events")
 }
@@ -1790,6 +1798,7 @@ model GateEnrollmentLink {
   companyId      String            @map("company_id") @db.Uuid
   unitId         String            @map("unit_id") @db.Uuid
   residentId     String?           @map("resident_id") @db.Uuid
+  visitorId      String?           @map("visitor_id") @db.Uuid
   purpose        EnrollmentPurpose
   tokenHash      String            @unique @map("token_hash")
   // share (botão compartilhar) ou email.
@@ -1809,10 +1818,62 @@ model GateEnrollmentLink {
   company  Company   @relation(fields: [companyId], references: [id])
   unit     Unit      @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
   resident Resident? @relation(fields: [residentId, companyId], references: [id, companyId], onDelete: Restrict)
+  visitor  Visitor?  @relation(fields: [visitorId, companyId], references: [id, companyId], onDelete: Restrict)
 
   @@index([residentId])
+  @@index([visitorId])
   @@index([unitId])
   @@map("gate_enrollment_links")
+}
+
+// ─── Portaria: visitantes (ADR 0028) ────────────────────────────────────────────────
+
+enum VisitorKind {
+  guest
+  service
+  delivery
+
+  @@map("visitor_kind")
+}
+
+/// Visitante com período de validade. Só entra nos leitores dentro do período; o rosto é
+/// apagado depois que a visita termina.
+model Visitor {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  companyId     String      @map("company_id") @db.Uuid
+  unitId        String      @map("unit_id") @db.Uuid
+  residenceId   String?     @map("residence_id") @db.Uuid
+  name          String
+  kind          VisitorKind
+  document      String?
+  phone         String?
+  email         String?     @db.Citext
+  notes         String?
+  validFrom     DateTime    @map("valid_from") @db.Timestamptz(6)
+  validUntil    DateTime    @map("valid_until") @db.Timestamptz(6)
+  cancelledAt   DateTime?   @map("cancelled_at") @db.Timestamptz(6)
+  // UserID gravado nos leitores ("2" + 7 dígitos).
+  deviceCode    String      @map("device_code")
+  faceFileId    String?     @map("face_file_id") @db.Uuid
+  faceHash      String?     @map("face_hash")
+  faceUpdatedAt DateTime?   @map("face_updated_at") @db.Timestamptz(6)
+  createdBy     String      @map("created_by") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company         Company              @relation(fields: [companyId], references: [id])
+  unit            Unit                 @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
+  residence       Residence?           @relation(fields: [residenceId, companyId], references: [id, companyId], onDelete: Restrict)
+  faceFile        StoredFile?          @relation("VisitorFace", fields: [faceFileId, companyId], references: [id, companyId], onDelete: Restrict)
+  invitedBy       User                 @relation("VisitorInvitedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  accessEvents    AccessEvent[]
+  enrollmentLinks GateEnrollmentLink[]
+
+  @@unique([unitId, deviceCode])
+  @@unique([id, companyId])
+  @@index([unitId, validUntil])
+  @@index([residenceId])
+  @@map("visitors")
 }
 
 // ─── Portaria: câmeras (ADR 0027) ────────────────────────────────────────────────────

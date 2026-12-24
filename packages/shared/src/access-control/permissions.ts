@@ -123,6 +123,10 @@ export const PERMISSIONS = {
     description: 'Cadastrar unidades e pessoas do condomínio e enviar o link do cadastro facial',
     sensitive: false,
   },
+  'visitors:manage': {
+    description: 'Ver e cadastrar visitantes do condomínio e enviar o convite com o link da selfie',
+    sensitive: false,
+  },
   // A trilha de auditoria revela quem acessou dados sensíveis: sua leitura também é auditada.
   'audit:read': { description: 'Consultar a trilha de auditoria', sensitive: true },
 } as const satisfies Record<string, PermissionDefinition>;

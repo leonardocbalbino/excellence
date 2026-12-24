@@ -54,8 +54,16 @@ export class GateStateService {
       where: { id: personId, unitId: agent.unitId, isActive: true },
       select: { faceFileId: true },
     });
-    if (!resident?.faceFileId) return null;
-    return (await this.files.read(resident.faceFileId)).content;
+    const visitor =
+      !resident && enabled.includes('visitors')
+        ? await this.db.client.visitor.findFirst({
+            where: { id: personId, unitId: agent.unitId, ...currentVisit() },
+            select: { faceFileId: true },
+          })
+        : null;
+    const fileId = resident?.faceFileId ?? visitor?.faceFileId;
+    if (!fileId) return null;
+    return (await this.files.read(fileId)).content;
   }
 
   /** Quem pode entrar: só o que as funções ligadas no condomínio permitem. */
@@ -79,6 +87,37 @@ export class GateStateService {
         });
       }
     }
+    if (enabled.includes('face') && enabled.includes('visitors')) {
+      // Visitas agendadas também vão: o leitor só libera dentro do período gravado nele.
+      const visitors = await this.db.client.visitor.findMany({
+        where: { unitId, ...currentVisit(), faceHash: { not: null } },
+        select: {
+          id: true,
+          deviceCode: true,
+          name: true,
+          faceHash: true,
+          validFrom: true,
+          validUntil: true,
+        },
+        orderBy: { validFrom: 'asc' },
+      });
+      for (const visitor of visitors) {
+        people.push({
+          id: visitor.id,
+          code: visitor.deviceCode,
+          name: visitor.name,
+          kind: 'visitor',
+          validFrom: visitor.validFrom.toISOString(),
+          validUntil: visitor.validUntil.toISOString(),
+          faceHash: visitor.faceHash,
+        });
+      }
+    }
     return people;
   }
+}
+
+/** Visita não cancelada e ainda não encerrada. */
+function currentVisit() {
+  return { cancelledAt: null, validUntil: { gt: new Date() } };
 }

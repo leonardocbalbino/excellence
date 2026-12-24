@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton, Spinner } from '@/components/ui/feedback';
 import { Label } from '@/components/ui/label';
+import { formatDateTime } from '@/lib/format';
 import { errorMessage, useApi } from '@/lib/services';
 import { prepareSelfie } from './selfie';
 
@@ -113,6 +114,13 @@ export function FaceEnrollmentPage() {
                 {info.data.residenceLabel ? ` (unidade ${info.data.residenceLabel})` : ''} pediu o
                 cadastro do seu rosto para liberar a sua entrada.
               </p>
+              {info.data.visit ? (
+                <p className="mt-2 rounded-lg bg-muted/60 p-3 text-sm">
+                  Sua visita: de <strong>{formatDateTime(info.data.visit.validFrom)}</strong> até{' '}
+                  <strong>{formatDateTime(info.data.visit.validUntil)}</strong>. O rosto só libera a
+                  entrada nesse período e é apagado depois.
+                </p>
+              ) : null}
             </div>
 
             <section className="space-y-3 rounded-xl border p-4 text-sm">

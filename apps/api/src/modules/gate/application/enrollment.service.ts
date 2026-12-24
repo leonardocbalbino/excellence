@@ -57,21 +57,46 @@ function photoRejected(detail: string): ProblemException {
   });
 }
 
+/** De quem é o rosto: pessoa do condomínio ou visitante (ADR 0028). */
+export interface FaceSubject {
+  type: 'resident' | 'visitor';
+  id: string;
+}
+
+interface SubjectInfo {
+  id: string;
+  unitId: string;
+  name: string;
+  email: string | null;
+  /** Inativa, visita cancelada ou encerrada: não recebe link. */
+  active: boolean;
+  faceFileId: string | null;
+  unitName: string;
+  /** Fim da visita: o link não vale além dele. */
+  validUntil: Date | null;
+}
+
 interface ActiveLink {
   id: string;
   companyId: string;
   unitId: string;
-  residentId: string;
+  subject: FaceSubject;
   createdBy: string;
   pendingFileId: string | null;
   expiresAt: Date;
   company: { name: string };
   unit: { name: string };
-  resident: {
+  person: {
     name: string;
     residence: { block: string | null; number: string } | null;
   };
+  visit: { validFrom: Date; validUntil: Date } | null;
 }
+
+const PERSON_SELECT = {
+  name: true,
+  residence: { select: { block: true, number: true } },
+} as const;
 
 /**
  * Cadastro facial por link (ADR 0026). Quem tem `residents:manage` no condomínio gera o link
@@ -93,32 +118,44 @@ export class EnrollmentService {
   // ─── Gestão (com login) ───
 
   async createFaceLink(
-    residentId: string,
+    subject: FaceSubject,
     input: FaceLinkInput,
     grant: AccessGrant,
   ): Promise<FaceLink> {
-    const resident = await this.findResident(residentId, grant);
-    if (!resident.isActive) throw invalidReference('residentId', 'Esta pessoa está inativa.');
-    await this.features.assertFeature(resident.unitId, 'face');
-    const email = input.channel === 'email' ? (input.email ?? resident.email) : null;
+    const person = await this.findSubject(subject, grant);
+    if (!person.active) {
+      throw invalidReference(
+        `${subject.type}Id`,
+        subject.type === 'visitor'
+          ? 'Esta visita já terminou ou foi cancelada.'
+          : 'Esta pessoa está inativa.',
+      );
+    }
+    await this.features.assertFeature(person.unitId, 'face');
+    if (subject.type === 'visitor') await this.features.assertFeature(person.unitId, 'visitors');
+    const email = input.channel === 'email' ? (input.email ?? person.email) : null;
     if (input.channel === 'email' && !email) {
       throw invalidReference('email', 'Informe o e-mail para enviar o link.');
     }
 
     const code = generateOpaqueToken(24);
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + FACE_LINK_TTL_HOURS * 3600_000);
+    const ttl = new Date(now.getTime() + FACE_LINK_TTL_HOURS * 3600_000);
+    // O link do visitante não vale além do fim da visita.
+    const expiresAt = person.validUntil && person.validUntil < ttl ? person.validUntil : ttl;
+    const owner =
+      subject.type === 'resident' ? { residentId: subject.id } : { visitorId: subject.id };
     await this.db.client.$transaction(async (tx) => {
       // Um link por vez: o anterior, se ainda não usado, deixa de valer.
       await tx.gateEnrollmentLink.updateMany({
-        where: { residentId, usedAt: null, revokedAt: null },
+        where: { ...owner, usedAt: null, revokedAt: null },
         data: { revokedAt: now },
       });
       const link = await tx.gateEnrollmentLink.create({
         data: {
           companyId: grant.companyId,
-          unitId: resident.unitId,
-          residentId,
+          unitId: person.unitId,
+          ...owner,
           purpose: 'face',
           tokenHash: sha256(code),
           channel: input.channel,
@@ -131,8 +168,8 @@ export class EnrollmentService {
       await this.audit.record(
         {
           action: 'gate.face_link_created',
-          resourceType: 'resident',
-          resourceId: residentId,
+          resourceType: subject.type,
+          resourceId: subject.id,
           metadata: { linkId: link.id, channel: input.channel },
         },
         tx,
@@ -148,10 +185,10 @@ export class EnrollmentService {
         emailError = 'O endereço do site não está configurado (WEB_APP_URL).';
       } else {
         const message = faceLinkEmail({
-          name: resident.name,
-          unitName: resident.unit.name,
+          name: person.name,
+          unitName: person.unitName,
           link: url,
-          hours: FACE_LINK_TTL_HOURS,
+          hours: Math.max(1, Math.round((expiresAt.getTime() - now.getTime()) / 3600_000)),
         });
         const result = await this.mail.send({ to: [email], ...message });
         emailSent = result.sent;
@@ -162,33 +199,35 @@ export class EnrollmentService {
   }
 
   /** Apaga o rosto (ex.: pedido do titular). Sai dos leitores na próxima sincronização. */
-  async removeFace(residentId: string, grant: AccessGrant): Promise<void> {
-    const resident = await this.findResident(residentId, grant);
-    if (!resident.faceFileId) return;
+  async removeFace(subject: FaceSubject, grant: AccessGrant): Promise<void> {
+    const person = await this.findSubject(subject, grant);
+    if (!person.faceFileId) return;
+    const cleared = { faceFileId: null, faceHash: null, faceUpdatedAt: null };
     await this.db.client.$transaction(async (tx) => {
-      await tx.resident.update({
-        where: { id: residentId },
-        data: { faceFileId: null, faceHash: null, faceUpdatedAt: null },
-      });
+      if (subject.type === 'resident') {
+        await tx.resident.update({ where: { id: subject.id }, data: cleared });
+      } else {
+        await tx.visitor.update({ where: { id: subject.id }, data: cleared });
+      }
       await this.audit.record(
-        { action: 'gate.face_removed', resourceType: 'resident', resourceId: residentId },
+        { action: 'gate.face_removed', resourceType: subject.type, resourceId: subject.id },
         tx,
       );
     });
-    await this.files.destroy(resident.faceFileId);
-    this.changes.unitChanged(resident.unitId);
+    await this.files.destroy(person.faceFileId);
+    this.changes.unitChanged(person.unitId);
   }
 
   /** Foto do rosto cadastrado. Dado biométrico: cada visualização fica na auditoria. */
-  async facePhoto(residentId: string, grant: AccessGrant): Promise<DownloadLink> {
-    const resident = await this.findResident(residentId, grant);
-    if (!resident.faceFileId) throw new NotFoundException('Esta pessoa não tem rosto cadastrado.');
+  async facePhoto(subject: FaceSubject, grant: AccessGrant): Promise<DownloadLink> {
+    const person = await this.findSubject(subject, grant);
+    if (!person.faceFileId) throw new NotFoundException('Esta pessoa não tem rosto cadastrado.');
     await this.audit.record({
       action: 'gate.face_viewed',
-      resourceType: 'resident',
-      resourceId: residentId,
+      resourceType: subject.type,
+      resourceId: subject.id,
     });
-    return this.files.createDownloadLink(resident.faceFileId, 'inline');
+    return this.files.createDownloadLink(person.faceFileId, 'inline');
   }
 
   // ─── Página pública (sem login) ───
@@ -199,11 +238,17 @@ export class EnrollmentService {
       purpose: 'face',
       companyName: link.company.name,
       unitName: link.unit.name,
-      residenceLabel: link.resident.residence
-        ? residenceLabel(link.resident.residence.block, link.resident.residence.number)
+      residenceLabel: link.person.residence
+        ? residenceLabel(link.person.residence.block, link.person.residence.number)
         : null,
-      firstName: link.resident.name.split(/\s+/)[0] ?? link.resident.name,
+      firstName: link.person.name.split(/\s+/)[0] ?? link.person.name,
       expiresAt: link.expiresAt.toISOString(),
+      visit: link.visit
+        ? {
+            validFrom: link.visit.validFrom.toISOString(),
+            validUntil: link.visit.validUntil.toISOString(),
+          }
+        : null,
       consentVersion: FACE_CONSENT_VERSION,
       consentText: [...FACE_CONSENT_TEXT],
     };
@@ -255,10 +300,17 @@ export class EnrollmentService {
       }
       const faceHash = createHash('sha256').update(content).digest('hex').slice(0, 32);
       const now = new Date();
-      const previous = await this.db.client.resident.findUniqueOrThrow({
-        where: { id: link.residentId },
-        select: { faceFileId: true },
-      });
+      const subject = link.subject;
+      const previous =
+        subject.type === 'resident'
+          ? await this.db.client.resident.findUniqueOrThrow({
+              where: { id: subject.id },
+              select: { faceFileId: true },
+            })
+          : await this.db.client.visitor.findUniqueOrThrow({
+              where: { id: subject.id },
+              select: { faceFileId: true },
+            });
       await this.db.client.$transaction(async (tx) => {
         // Marca o link primeiro: dois envios ao mesmo tempo não gravam duas fotos.
         const claimed = await tx.gateEnrollmentLink.updateMany({
@@ -271,15 +323,17 @@ export class EnrollmentService {
           },
         });
         if (claimed.count === 0) throw linkInvalid();
-        await tx.resident.update({
-          where: { id: link.residentId },
-          data: { faceFileId: input.fileId, faceHash, faceUpdatedAt: now },
-        });
+        const face = { faceFileId: input.fileId, faceHash, faceUpdatedAt: now };
+        if (subject.type === 'resident') {
+          await tx.resident.update({ where: { id: subject.id }, data: face });
+        } else {
+          await tx.visitor.update({ where: { id: subject.id }, data: face });
+        }
         await this.audit.record(
           {
             action: 'gate.face_enrolled',
-            resourceType: 'resident',
-            resourceId: link.residentId,
+            resourceType: subject.type,
+            resourceId: subject.id,
             // Quem enviou foi a própria pessoa, pelo link (sem usuário).
             actorUserId: null,
             actorIp: client.ip,
@@ -311,6 +365,7 @@ export class EnrollmentService {
         companyId: true,
         unitId: true,
         residentId: true,
+        visitorId: true,
         createdBy: true,
         pendingFileId: true,
         expiresAt: true,
@@ -318,27 +373,50 @@ export class EnrollmentService {
         revokedAt: true,
         company: { select: { name: true } },
         unit: { select: { name: true, isActive: true } },
-        resident: {
-          select: {
-            name: true,
-            isActive: true,
-            residence: { select: { block: true, number: true } },
-          },
+        resident: { select: { ...PERSON_SELECT, isActive: true } },
+        visitor: {
+          select: { ...PERSON_SELECT, validFrom: true, validUntil: true, cancelledAt: true },
         },
       },
     });
+    const now = Date.now();
     if (
-      !link?.resident ||
-      !link.residentId ||
+      !link ||
       link.usedAt ||
       link.revokedAt ||
-      link.expiresAt.getTime() <= Date.now() ||
-      !link.unit.isActive ||
-      !link.resident.isActive
+      link.expiresAt.getTime() <= now ||
+      !link.unit.isActive
     ) {
       throw linkInvalid();
     }
-    return { ...link, residentId: link.residentId, resident: link.resident };
+    const base = {
+      id: link.id,
+      companyId: link.companyId,
+      unitId: link.unitId,
+      createdBy: link.createdBy,
+      pendingFileId: link.pendingFileId,
+      expiresAt: link.expiresAt,
+      company: link.company,
+      unit: link.unit,
+    };
+    if (link.residentId && link.resident?.isActive) {
+      return {
+        ...base,
+        subject: { type: 'resident', id: link.residentId },
+        person: link.resident,
+        visit: null,
+      };
+    }
+    const visitor = link.visitor;
+    if (link.visitorId && visitor && !visitor.cancelledAt && visitor.validUntil.getTime() > now) {
+      return {
+        ...base,
+        subject: { type: 'visitor', id: link.visitorId },
+        person: visitor,
+        visit: { validFrom: visitor.validFrom, validUntil: visitor.validUntil },
+      };
+    }
+    throw linkInvalid();
   }
 
   /** O envio pela página pública age em nome de quem gerou o link (empresa e arquivo). */
@@ -346,20 +424,38 @@ export class EnrollmentService {
     return RequestContext.run({ companyId: link.companyId, userId: link.createdBy }, fn);
   }
 
-  private async findResident(id: string, grant: AccessGrant) {
-    const resident = await this.db.client.resident.findFirst({
-      where: { id, ...unitWhere(gateScope(grant)) },
-      select: {
-        id: true,
-        unitId: true,
-        name: true,
-        email: true,
-        isActive: true,
-        faceFileId: true,
-        unit: { select: { name: true } },
-      },
+  private async findSubject(subject: FaceSubject, grant: AccessGrant): Promise<SubjectInfo> {
+    const where = { id: subject.id, ...unitWhere(gateScope(grant)) };
+    const common = {
+      id: true,
+      unitId: true,
+      name: true,
+      email: true,
+      faceFileId: true,
+      unit: { select: { name: true } },
+    } as const;
+    if (subject.type === 'resident') {
+      const resident = await this.db.client.resident.findFirst({
+        where,
+        select: { ...common, isActive: true },
+      });
+      if (!resident) throw new NotFoundException('Pessoa não encontrada.');
+      return {
+        ...resident,
+        active: resident.isActive,
+        unitName: resident.unit.name,
+        validUntil: null,
+      };
+    }
+    const visitor = await this.db.client.visitor.findFirst({
+      where,
+      select: { ...common, validUntil: true, cancelledAt: true },
     });
-    if (!resident) throw new NotFoundException('Pessoa não encontrada.');
-    return resident;
+    if (!visitor) throw new NotFoundException('Visitante não encontrado.');
+    return {
+      ...visitor,
+      active: !visitor.cancelledAt && visitor.validUntil.getTime() > Date.now(),
+      unitName: visitor.unit.name,
+    };
   }
 }

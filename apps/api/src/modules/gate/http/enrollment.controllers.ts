@@ -55,7 +55,7 @@ export class ResidentFaceController {
     @ZodBody(faceLinkInputSchema) body: z.output<typeof faceLinkInputSchema>,
     @Access() grant: AccessGrant,
   ): Promise<FaceLink> {
-    return this.enrollment.createFaceLink(id, body, grant);
+    return this.enrollment.createFaceLink({ type: 'resident', id }, body, grant);
   }
 
   @Get('face')
@@ -63,7 +63,7 @@ export class ResidentFaceController {
   @ApiOperation({ summary: 'Link temporário da foto do rosto (fica na auditoria)' })
   @ZodResponse(HttpStatus.OK, downloadLinkSchema)
   photo(@ZodParam('id', idParam) id: string, @Access() grant: AccessGrant): Promise<DownloadLink> {
-    return this.enrollment.facePhoto(id, grant);
+    return this.enrollment.facePhoto({ type: 'resident', id }, grant);
   }
 
   @Delete('face')
@@ -71,7 +71,7 @@ export class ResidentFaceController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Apaga o rosto cadastrado (sai dos leitores)' })
   remove(@ZodParam('id', idParam) id: string, @Access() grant: AccessGrant): Promise<void> {
-    return this.enrollment.removeFace(id, grant);
+    return this.enrollment.removeFace({ type: 'resident', id }, grant);
   }
 }
 

@@ -29,6 +29,7 @@ import {
   SirenIcon,
   StethoscopeIcon,
   TicketIcon,
+  UserPlusIcon,
   UserRoundIcon,
   UsersIcon,
   WalletIcon,
@@ -143,6 +144,12 @@ export const MANAGEMENT_NAV: readonly NavSection[] = [
         to: '/portaria/acessos',
         icon: ScanFaceIcon,
         permission: 'gate:read',
+      },
+      {
+        label: 'Visitantes',
+        to: '/portaria/visitantes',
+        icon: UserPlusIcon,
+        permission: 'visitors:manage',
       },
       {
         label: 'Moradores e unidades',

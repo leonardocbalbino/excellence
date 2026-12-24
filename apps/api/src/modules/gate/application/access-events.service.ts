@@ -6,6 +6,8 @@ import {
   type AccessEventResult,
   type AccessMethod,
   residenceLabel,
+  VISITOR_KIND_LABELS,
+  type VisitorKind,
 } from '@excellence/shared';
 import type { z } from 'zod';
 import { RequestContext } from '../../../common/context/request-context';
@@ -38,6 +40,14 @@ const SELECT = {
       residence: { select: { block: true, number: true } },
     },
   },
+  visitor: {
+    select: {
+      id: true,
+      name: true,
+      kind: true,
+      residence: { select: { block: true, number: true } },
+    },
+  },
   openedByUser: { select: { id: true, name: true } },
 } as const;
 
@@ -56,7 +66,37 @@ interface Row {
     name: string;
     residence: { block: string | null; number: string } | null;
   } | null;
+  visitor: {
+    id: string;
+    name: string;
+    kind: VisitorKind;
+    residence: { block: string | null; number: string } | null;
+  } | null;
   openedByUser: { id: string; name: string } | null;
+}
+
+function subjectOf(row: Row): AccessEvent['subject'] {
+  const place = (residence: { block: string | null; number: string } | null) =>
+    residence ? residenceLabel(residence.block, residence.number) : null;
+  if (row.resident) {
+    return {
+      id: row.resident.id,
+      kind: 'resident',
+      name: row.resident.name,
+      detail: place(row.resident.residence),
+    };
+  }
+  if (row.visitor) {
+    const label = VISITOR_KIND_LABELS[row.visitor.kind];
+    const residence = place(row.visitor.residence);
+    return {
+      id: row.visitor.id,
+      kind: 'visitor',
+      name: row.visitor.name,
+      detail: residence ? `${label} · ${residence}` : label,
+    };
+  }
+  return null;
 }
 
 /** Foto do momento: só JPEG de tamanho razoável (o resto é descartado, o evento fica). */
@@ -99,18 +139,26 @@ export class AccessEventsService {
           select: { id: true },
         })
       : null;
+    const visitor =
+      code && !resident
+        ? await this.db.client.visitor.findFirst({
+            where: { unitId: point.unitId, deviceCode: code },
+            select: { id: true },
+          })
+        : null;
     const occurredAt = new Date(event.occurredAt);
     await this.insert({
       id,
       unitId: point.unitId,
       accessPointId: point.id,
       residentId: resident?.id ?? null,
+      visitorId: visitor?.id ?? null,
       result: event.result,
       method: event.method,
       personCode: code,
       detail:
         event.detail?.slice(0, 300) ??
-        (code && !resident ? `Código ${code} não cadastrado no sistema` : null),
+        (code && !resident && !visitor ? `Código ${code} não cadastrado no sistema` : null),
       snapshot: decodeSnapshot(event.snapshot),
       openedBy: null,
       occurredAt: Number.isNaN(occurredAt.getTime()) ? new Date() : occurredAt,
@@ -130,6 +178,7 @@ export class AccessEventsService {
       unitId: input.unitId,
       accessPointId: input.accessPointId,
       residentId: null,
+      visitorId: null,
       result: 'granted',
       method: 'remote',
       personCode: null,
@@ -174,16 +223,7 @@ export class AccessEventsService {
       id: row.id,
       unit: row.unit,
       accessPoint: row.accessPoint,
-      subject: row.resident
-        ? {
-            id: row.resident.id,
-            kind: 'resident',
-            name: row.resident.name,
-            detail: row.resident.residence
-              ? residenceLabel(row.resident.residence.block, row.resident.residence.number)
-              : null,
-          }
-        : null,
+      subject: subjectOf(row),
       result: row.result,
       method: row.method,
       detail: row.detail,
@@ -198,6 +238,7 @@ export class AccessEventsService {
     unitId: string;
     accessPointId: string;
     residentId: string | null;
+    visitorId: string | null;
     result: AccessEventResult;
     method: AccessMethod;
     personCode: string | null;

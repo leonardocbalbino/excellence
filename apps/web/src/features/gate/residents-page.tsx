@@ -165,8 +165,8 @@ function UnitResidents({
         {facing ? (
           <FaceCard
             key={facing.id}
-            unitId={unitId}
-            resident={facing}
+            subject={{ ...facing, type: 'resident' }}
+            queryKey={[...residentsQueryKey, unitId]}
             onClose={() => setFacingId(null)}
           />
         ) : null}

@@ -192,6 +192,7 @@ describe('Portaria: facial e equipamentos', () => {
       residenceLabel: 'Bloco A · 101',
       firstName: 'Maria',
       expiresAt: '2026-12-26T10:00:00.000Z',
+      visit: null,
       consentVersion: '2026-12-24',
       consentText: ['Autorizo o uso da foto do meu rosto.'],
     };

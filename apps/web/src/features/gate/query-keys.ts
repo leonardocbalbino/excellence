@@ -6,3 +6,4 @@ export const gateAgentsQueryKey = ['gate', 'agents'] as const;
 export const accessPointsQueryKey = ['gate', 'access-points'] as const;
 export const accessEventsQueryKey = ['gate', 'access-events'] as const;
 export const camerasQueryKey = ['gate', 'cameras'] as const;
+export const visitorsQueryKey = ['gate', 'visitors'] as const;

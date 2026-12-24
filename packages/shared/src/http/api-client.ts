@@ -179,6 +179,12 @@ import {
   unitGateFeaturesSchema,
 } from '../gate/gate.schemas.js';
 import {
+  type VisitorInput,
+  visitorInputSchema,
+  type VisitorListQuery,
+  visitorSchema,
+} from '../gate/visitors.schemas.js';
+import {
   benefitInputSchema,
   benefitSchema,
   type EmployeeBenefitInput,
@@ -747,6 +753,37 @@ export function createApiClient(options: ApiClientOptions) {
         request('DELETE', `/residents/${encodeURIComponent(residentId)}/face`),
       facePhoto: (residentId: string) =>
         request('GET', `/residents/${encodeURIComponent(residentId)}/face`, {
+          schema: downloadLinkSchema,
+        }),
+      visitors: (query: VisitorListQuery) =>
+        request('GET', '/visitors', { query, schema: z.array(visitorSchema) }),
+      createVisitor: (input: VisitorInput) =>
+        request('POST', '/visitors', {
+          body: input,
+          bodySchema: visitorInputSchema,
+          schema: visitorSchema,
+        }),
+      updateVisitor: (id: string, input: VisitorInput) =>
+        request('PUT', `/visitors/${encodeURIComponent(id)}`, {
+          body: input,
+          bodySchema: visitorInputSchema,
+          schema: visitorSchema,
+        }),
+      /** Cancela a visita: o visitante sai dos leitores e o rosto é apagado. */
+      cancelVisitor: (id: string) =>
+        request('POST', `/visitors/${encodeURIComponent(id)}/cancel`, {
+          schema: visitorSchema,
+        }),
+      visitorFaceLink: (visitorId: string, input: FaceLinkInput) =>
+        request('POST', `/visitors/${encodeURIComponent(visitorId)}/face-link`, {
+          body: input,
+          bodySchema: faceLinkInputSchema,
+          schema: faceLinkSchema,
+        }),
+      removeVisitorFace: (visitorId: string) =>
+        request('DELETE', `/visitors/${encodeURIComponent(visitorId)}/face`),
+      visitorFacePhoto: (visitorId: string) =>
+        request('GET', `/visitors/${encodeURIComponent(visitorId)}/face`, {
           schema: downloadLinkSchema,
         }),
       agents: (unitId: string) =>

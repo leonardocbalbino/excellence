@@ -114,7 +114,7 @@ export const FACE_STATUS_LABELS: Record<FaceStatus, string> = {
   active: 'Facial ativa',
 };
 
-const optionalEmail = z
+export const optionalEmail = z
   .union([z.literal(''), z.email('E-mail inválido').max(200)])
   .nullish()
   .transform((value) => (value ? value.trim().toLowerCase() : null));

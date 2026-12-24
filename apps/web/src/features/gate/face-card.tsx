@@ -2,7 +2,8 @@ import {
   FACE_LINK_TTL_HOURS,
   FACE_STATUS_LABELS,
   type FaceLink,
-  type Resident,
+  type FaceLinkInput,
+  type FaceStatus,
 } from '@excellence/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CopyIcon, ImageIcon, MailIcon, Share2Icon, Trash2Icon, XIcon } from 'lucide-react';
@@ -16,7 +17,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDateTime } from '@/lib/format';
 import { errorMessage, useApi } from '@/lib/services';
-import { residentsQueryKey } from './query-keys';
+
+/** Dono do rosto: pessoa do condomínio ou visitante (ADR 0028). */
+export interface FaceSubject {
+  type: 'resident' | 'visitor';
+  id: string;
+  name: string;
+  email: string | null;
+  faceStatus: FaceStatus;
+  faceUpdatedAt: string | null;
+}
 
 /** Endereço completo do link: o da API, ou o deste site quando a API não sabe o próprio. */
 function linkUrl(link: FaceLink): string {
@@ -28,29 +38,36 @@ function linkUrl(link: FaceLink): string {
  * compartilhar do celular (WhatsApp, SMS…) ou por e-mail. A selfie entra sem aprovação.
  */
 export function FaceCard({
-  unitId,
-  resident,
+  subject,
+  queryKey,
   onClose,
 }: {
-  unitId: string;
-  resident: Resident;
+  subject: FaceSubject;
+  /** Lista que mostra a situação do rosto (atualizada a cada mudança). */
+  queryKey: readonly unknown[];
   onClose: () => void;
 }) {
   const api = useApi();
   const queryClient = useQueryClient();
-  const [email, setEmail] = useState(resident.email ?? '');
+  const [email, setEmail] = useState(subject.email ?? '');
   const [link, setLink] = useState<FaceLink | null>(null);
+  const visitor = subject.type === 'visitor';
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: [...residentsQueryKey, unitId] });
+    void queryClient.invalidateQueries({ queryKey });
   };
+  const createLink = (input: FaceLinkInput) =>
+    visitor ? api.gate.visitorFaceLink(subject.id, input) : api.gate.faceLink(subject.id, input);
 
   const share = useMutation({
-    mutationFn: () => api.gate.faceLink(resident.id, { channel: 'share' }),
+    mutationFn: () => createLink({ channel: 'share' }),
     onSuccess: async (created) => {
       setLink(created);
       refresh();
       const url = linkUrl(created);
-      const text = `Olá, ${resident.name.split(' ')[0] ?? ''}! Faça o seu cadastro facial do condomínio por este link (vale ${String(FACE_LINK_TTL_HOURS)} horas):`;
+      const firstName = subject.name.split(' ')[0] ?? '';
+      const text = visitor
+        ? `Olá, ${firstName}! Para entrar no condomínio pelo leitor facial, envie a sua selfie por este link (vale até ${formatDateTime(created.expiresAt)}):`
+        : `Olá, ${firstName}! Faça o seu cadastro facial do condomínio por este link (vale ${String(FACE_LINK_TTL_HOURS)} horas):`;
       if (typeof navigator.share === 'function') {
         await navigator.share({ title: 'Cadastro facial', text, url }).catch(() => undefined);
       } else {
@@ -59,7 +76,7 @@ export function FaceCard({
     },
   });
   const sendEmail = useMutation({
-    mutationFn: () => api.gate.faceLink(resident.id, { channel: 'email', email }),
+    mutationFn: () => createLink({ channel: 'email', email }),
     onSuccess: (created) => {
       setLink(created);
       refresh();
@@ -68,11 +85,13 @@ export function FaceCard({
     },
   });
   const photo = useMutation({
-    mutationFn: () => api.gate.facePhoto(resident.id),
+    mutationFn: () =>
+      visitor ? api.gate.visitorFacePhoto(subject.id) : api.gate.facePhoto(subject.id),
     onSuccess: (download) => window.open(download.url, '_blank', 'noopener'),
   });
   const remove = useMutation({
-    mutationFn: () => api.gate.removeFace(resident.id),
+    mutationFn: () =>
+      visitor ? api.gate.removeVisitorFace(subject.id) : api.gate.removeFace(subject.id),
     onSuccess: () => {
       refresh();
       toast.success('Rosto apagado. Ele sai dos leitores na próxima sincronização.');
@@ -85,10 +104,11 @@ export function FaceCard({
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-3">
         <div>
-          <CardTitle>Cadastro facial · {resident.name}</CardTitle>
+          <CardTitle>Cadastro facial · {subject.name}</CardTitle>
           <CardDescription>
-            A pessoa abre o link no celular, aceita o termo e tira uma selfie. O rosto vai para os
-            leitores do condomínio sem precisar de aprovação.
+            {visitor
+              ? 'O visitante abre o link no celular, aceita o termo e tira uma selfie. O rosto só vale durante a visita e é apagado depois.'
+              : 'A pessoa abre o link no celular, aceita o termo e tira uma selfie. O rosto vai para os leitores do condomínio sem precisar de aprovação.'}
           </CardDescription>
         </div>
         <Button variant="ghost" size="sm" onClick={onClose} aria-label="Fechar cadastro facial">
@@ -97,12 +117,12 @@ export function FaceCard({
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Badge variant={resident.faceStatus === 'active' ? 'soft' : 'outline'}>
-            {FACE_STATUS_LABELS[resident.faceStatus]}
+          <Badge variant={subject.faceStatus === 'active' ? 'soft' : 'outline'}>
+            {FACE_STATUS_LABELS[subject.faceStatus]}
           </Badge>
-          {resident.faceUpdatedAt ? (
+          {subject.faceUpdatedAt ? (
             <span className="text-muted-foreground">
-              Enviado em {formatDateTime(resident.faceUpdatedAt)}
+              Enviado em {formatDateTime(subject.faceUpdatedAt)}
             </span>
           ) : null}
         </div>
@@ -110,7 +130,7 @@ export function FaceCard({
         <div className="flex flex-wrap items-end gap-3">
           <Button onClick={() => share.mutate()} disabled={share.isPending}>
             <Share2Icon />
-            {resident.faceStatus === 'active' ? 'Novo link (trocar foto)' : 'Gerar e compartilhar'}
+            {subject.faceStatus === 'active' ? 'Novo link (trocar foto)' : 'Gerar e compartilhar'}
           </Button>
           <div className="grid min-w-56 flex-1 gap-1.5">
             <Label htmlFor="face-email">Ou por e-mail</Label>
@@ -148,7 +168,7 @@ export function FaceCard({
           </div>
         ) : null}
 
-        {resident.faceStatus === 'active' ? (
+        {subject.faceStatus === 'active' ? (
           <div className="flex flex-wrap gap-2 border-t pt-4">
             <Button variant="outline" onClick={() => photo.mutate()} disabled={photo.isPending}>
               <ImageIcon />
@@ -157,7 +177,7 @@ export function FaceCard({
             <Button
               variant="outline"
               onClick={() => {
-                if (window.confirm(`Apagar o rosto de ${resident.name}? Ele sai dos leitores.`)) {
+                if (window.confirm(`Apagar o rosto de ${subject.name}? Ele sai dos leitores.`)) {
                   remove.mutate();
                 }
               }}

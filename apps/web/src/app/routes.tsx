@@ -211,6 +211,11 @@ export const routes: RouteObject[] = [
             'residents:read',
           ),
           management(
+            'portaria/visitantes',
+            async () => (await import('@/features/gate/visitors-page')).VisitorsPage,
+            'visitors:manage',
+          ),
+          management(
             'portaria/ao-vivo',
             async () => (await import('@/features/gate/live-page')).LivePage,
             'gate:read',

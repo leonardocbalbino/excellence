@@ -55,6 +55,8 @@ export const publicEnrollmentSchema = z.object({
   /** Só o primeiro nome, para a pessoa confirmar que o link é dela. */
   firstName: z.string(),
   expiresAt: isoInstant,
+  /** Período da visita, quando o link é de um visitante. */
+  visit: z.object({ validFrom: isoInstant, validUntil: isoInstant }).nullable(),
   consentVersion: z.string(),
   consentText: z.array(z.string()),
 });
