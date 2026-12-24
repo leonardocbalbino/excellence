@@ -21,8 +21,9 @@ import {
 
 /**
  * Área logada. Antes das abas, resolve o que a API exige: trocar a senha temporária e, para
- * perfis com MFA obrigatório ainda sem cadastro, orientar a fazer pelo site. O app é só do
- * funcionário: quem não tem cadastro de funcionário não passa daqui.
+ * perfis com MFA obrigatório ainda sem cadastro, orientar a fazer pelo site. O app é do
+ * funcionário e, com a portaria (ADR 0031), também de quem mora: morador e síndico entram
+ * direto na portaria e nos visitantes.
  */
 export default function AppLayout() {
   const api = useApi();
@@ -35,6 +36,11 @@ export default function AppLayout() {
     enabled: authenticated,
   });
   const employee = access.data?.hasEmployeeRecord === true;
+  const permissions = access.data?.permissions ?? [];
+  const gate = permissions.includes('gate:read');
+  const visitors = permissions.includes('visitors:manage');
+  // Quem mora (sem cadastro de funcionário) usa só a portaria.
+  const residentMode = !employee && (gate || visitors);
   const ready = employee && !access.data?.passwordChangeRequired && !access.data?.mfaSetupRequired;
   const feed = useQuery({
     queryKey: feedKey,
@@ -71,7 +77,52 @@ export default function AppLayout() {
   if (access.isError && !access.data) return <AccessError message={errorMessage(access.error)} />;
   if (access.data?.passwordChangeRequired) return <ChangePassword />;
   if (access.data?.mfaSetupRequired) return <MfaOnWeb />;
-  if (!employee) return <NotEmployee />;
+  if (!employee && !residentMode) return <NotEmployee />;
+
+  if (residentMode) {
+    const residentItems: TabItem[] = [
+      ...(gate
+        ? [
+            {
+              name: 'portaria',
+              label: 'Portaria',
+              icon: 'shield-outline',
+              activeIcon: 'shield',
+            } as const,
+          ]
+        : []),
+      ...(visitors
+        ? [
+            {
+              name: 'visitantes',
+              label: 'Visitantes',
+              icon: 'people-outline',
+              activeIcon: 'people',
+            } as const,
+          ]
+        : []),
+      { name: 'mais', label: 'Mais', icon: 'grid-outline', activeIcon: 'grid' },
+    ];
+    return (
+      <Tabs
+        screenOptions={{ headerShown: false, animation: 'shift' }}
+        tabBar={(props) => <TabBar {...props} items={residentItems} />}
+      >
+        <Tabs.Screen name="index" options={{ href: null }} />
+        <Tabs.Screen name="portaria" options={{ href: gate ? undefined : null }} />
+        <Tabs.Screen name="visitantes" options={{ href: visitors ? undefined : null }} />
+        <Tabs.Screen name="mais" />
+        <Tabs.Screen name="ponto" options={{ href: null }} />
+        <Tabs.Screen name="rondas" options={{ href: null }} />
+        <Tabs.Screen name="beneficios" options={{ href: null }} />
+        <Tabs.Screen name="espelho" options={{ href: null }} />
+        <Tabs.Screen name="comunicados" options={{ href: null }} />
+        <Tabs.Screen name="perfil" options={{ href: null }} />
+        <Tabs.Screen name="atendimento" options={{ href: null }} />
+        <Tabs.Screen name="acompanhar-rondas" options={{ href: null }} />
+      </Tabs>
+    );
+  }
 
   const items: TabItem[] = [
     { name: 'index', label: 'Início', icon: 'home-outline', activeIcon: 'home' },
@@ -83,6 +134,16 @@ export default function AppLayout() {
             label: 'Rondas',
             icon: 'qr-code-outline',
             activeIcon: 'qr-code',
+          } as const,
+        ]
+      : []),
+    ...(gate
+      ? [
+          {
+            name: 'portaria',
+            label: 'Portaria',
+            icon: 'shield-outline',
+            activeIcon: 'shield',
           } as const,
         ]
       : []),
@@ -107,8 +168,10 @@ export default function AppLayout() {
         name="rondas"
         options={{ href: access.data?.hasPatrolRoutes ? undefined : null }}
       />
+      <Tabs.Screen name="portaria" options={{ href: gate ? undefined : null }} />
       <Tabs.Screen name="beneficios" />
       <Tabs.Screen name="mais" />
+      <Tabs.Screen name="visitantes" options={{ href: null }} />
       {/* Telas abertas a partir de outra (fora da barra de abas). */}
       <Tabs.Screen name="espelho" options={{ href: null }} />
       <Tabs.Screen name="comunicados" options={{ href: null }} />

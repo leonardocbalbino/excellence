@@ -17,6 +17,7 @@ import { MediaServer } from './application/media-server';
 import { ResidencesService } from './application/residences.service';
 import { ResidentAccountsService } from './application/resident-accounts.service';
 import { ResidentsService } from './application/residents.service';
+import { AccessSnapshotCleanup } from './application/snapshot-cleanup';
 import { VehiclesService } from './application/vehicles.service';
 import { VisitorFaceCleanup } from './application/visitor-cleanup';
 import { VisitorsService } from './application/visitors.service';
@@ -81,6 +82,7 @@ import { VisitorsController } from './http/visitors.controllers';
     CamerasService,
     VisitorsService,
     VisitorFaceCleanup,
+    AccessSnapshotCleanup,
     VehiclesService,
     ResidentAccountsService,
   ],
