@@ -22,7 +22,7 @@ import { errorMessage } from '@/lib/services';
 import { describeScope, RESOURCE_LABELS, SCOPE_LABELS } from './labels';
 
 /** Escopos marcáveis nesta tela; unidades e departamentos chegam com a etapa 1A.1. */
-const SIMPLE_SCOPES = ['company', 'own_team', 'self'] as const;
+const SIMPLE_SCOPES = ['company', 'own_team', 'self', 'own_unit'] as const;
 
 type FormValues = RoleInput;
 

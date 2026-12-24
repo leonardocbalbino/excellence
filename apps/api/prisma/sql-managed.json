@@ -6,6 +6,7 @@
     "patrol_runs_one_open",
     "patrol_runs_one_per_slot",
     "shifts_unit_name_key",
-    "work_schedules_unit_name_key"
+    "work_schedules_unit_name_key",
+    "residences_unit_key"
   ]
 }

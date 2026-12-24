@@ -137,6 +137,19 @@ import {
   unitPatrolSummarySchema,
 } from '../patrols/patrols.schemas.js';
 import {
+  gateUnitSchema,
+  type ResidenceInput,
+  residenceInputSchema,
+  residenceSchema,
+  type ResidentInput,
+  residentInputSchema,
+  type ResidentListQuery,
+  residentSchema,
+  type UnitGateFeaturesInput,
+  unitGateFeaturesInputSchema,
+  unitGateFeaturesSchema,
+} from '../gate/gate.schemas.js';
+import {
   benefitInputSchema,
   benefitSchema,
   type EmployeeBenefitInput,
@@ -640,6 +653,58 @@ export function createApiClient(options: ApiClientOptions) {
         request('GET', `/units/${encodeURIComponent(unitId)}/patrol-summary`, {
           query: { month },
           schema: unitPatrolSummarySchema,
+        }),
+    },
+    // ─── Portaria (ADR 0025) ───
+    gate: {
+      /** Condomínios com alguma função da portaria ligada, no escopo de quem consulta. */
+      units: () => request('GET', '/gate/units', { schema: z.array(gateUnitSchema) }),
+      features: (unitId: string) =>
+        request('GET', `/units/${encodeURIComponent(unitId)}/gate-features`, {
+          schema: unitGateFeaturesSchema,
+        }),
+      setFeatures: (unitId: string, input: UnitGateFeaturesInput) =>
+        request('PUT', `/units/${encodeURIComponent(unitId)}/gate-features`, {
+          body: input,
+          bodySchema: unitGateFeaturesInputSchema,
+          schema: unitGateFeaturesSchema,
+        }),
+      residences: (unitId: string) =>
+        request('GET', `/units/${encodeURIComponent(unitId)}/residences`, {
+          schema: z.array(residenceSchema),
+        }),
+      createResidence: (unitId: string, input: ResidenceInput) =>
+        request('POST', `/units/${encodeURIComponent(unitId)}/residences`, {
+          body: input,
+          bodySchema: residenceInputSchema,
+          schema: residenceSchema,
+        }),
+      updateResidence: (unitId: string, id: string, input: ResidenceInput) =>
+        request(
+          'PUT',
+          `/units/${encodeURIComponent(unitId)}/residences/${encodeURIComponent(id)}`,
+          { body: input, bodySchema: residenceInputSchema, schema: residenceSchema },
+        ),
+      removeResidence: (unitId: string, id: string) =>
+        request(
+          'DELETE',
+          `/units/${encodeURIComponent(unitId)}/residences/${encodeURIComponent(id)}`,
+        ),
+      residents: (query: ResidentListQuery) =>
+        request('GET', '/residents', { query, schema: z.array(residentSchema) }),
+      resident: (id: string) =>
+        request('GET', `/residents/${encodeURIComponent(id)}`, { schema: residentSchema }),
+      createResident: (input: ResidentInput) =>
+        request('POST', '/residents', {
+          body: input,
+          bodySchema: residentInputSchema,
+          schema: residentSchema,
+        }),
+      updateResident: (id: string, input: ResidentInput) =>
+        request('PUT', `/residents/${encodeURIComponent(id)}`, {
+          body: input,
+          bodySchema: residentInputSchema,
+          schema: residentSchema,
         }),
     },
     shifts: unitCatalog('/shifts', shiftSchema, shiftInputSchema),

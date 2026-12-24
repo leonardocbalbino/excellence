@@ -39,6 +39,7 @@ import type { FolderTab } from './unit-folder-path';
 import { UnitEmployeesTab } from './unit-folder/employees-tab';
 import { PatrolPointsCatalog } from '../patrols/patrol-points-page';
 import { PatrolRoutesList } from '../patrols/patrol-routes-page';
+import { UnitGateTab } from '../gate/unit-gate-tab';
 import { UnitPatrolsTab } from './unit-folder/patrols-tab';
 import { UnitRatesTab } from './unit-folder/rates-tab';
 import { UnitSummaryTab } from './unit-folder/summary-tab';
@@ -60,6 +61,9 @@ export function UnitEditorPage() {
   const canManagePayroll = useCan('payroll:manage');
   const canReadPatrols = useCan('patrols:read');
   const canManagePatrols = useCan('patrols:manage');
+  const canManageGate = useCan('gate_features:manage');
+  const canReadResidents = useCan('residents:read');
+  const canSeeGate = canManageGate || canReadResidents;
   const unit = useQuery({
     queryKey: [...unitsQueryKey, id],
     queryFn: () => api.units.get(id ?? ''),
@@ -73,6 +77,7 @@ export function UnitEditorPage() {
     { value: 'valores', label: 'Valores por plantão', show: canManagePayroll },
     { value: 'resumo', label: 'Resumo mensal', show: canManagePayroll },
     { value: 'rondas', label: 'Rondas, rotas e QR codes', show: canReadPatrols },
+    { value: 'portaria', label: 'Portaria', show: canSeeGate },
     { value: 'dados', label: 'Dados do posto', show: true },
   ];
   const visible = tabs.filter((t) => t.show);
@@ -162,6 +167,11 @@ export function UnitEditorPage() {
                   <PatrolPointsCatalog unitId={id} />
                 </>
               ) : null}
+            </Tabs.Content>
+          ) : null}
+          {canSeeGate ? (
+            <Tabs.Content value="portaria" className="pt-6 outline-none">
+              <UnitGateTab unitId={id} />
             </Tabs.Content>
           ) : null}
           <Tabs.Content value="dados" className="pt-6 outline-none">

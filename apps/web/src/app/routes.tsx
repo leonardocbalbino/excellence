@@ -199,6 +199,11 @@ export const routes: RouteObject[] = [
             'useful_links:manage',
           ),
           management(
+            'portaria/moradores',
+            async () => (await import('@/features/gate/residents-page')).ResidentsPage,
+            'residents:read',
+          ),
+          management(
             'gestao/rondas',
             async () => (await import('@/features/patrols/patrol-board-page')).PatrolBoardPage,
             'patrols:read',

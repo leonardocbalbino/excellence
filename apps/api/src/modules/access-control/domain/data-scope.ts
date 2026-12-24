@@ -23,7 +23,14 @@ export const EMPTY_SCOPE: DataScope = {
   self: false,
 };
 
-export function mergeScopes(scopes: Iterable<RoleScope>): DataScope {
+/**
+ * `ownUnitId`: posto do cadastro de funcionário do usuário, que o escopo `own_unit` vira.
+ * Sem cadastro (ou sem posto), `own_unit` não dá acesso a nada.
+ */
+export function mergeScopes(
+  scopes: Iterable<RoleScope>,
+  ownUnitId: string | null = null,
+): DataScope {
   let companyWide = false;
   let ownTeam = false;
   let self = false;
@@ -45,6 +52,9 @@ export function mergeScopes(scopes: Iterable<RoleScope>): DataScope {
         break;
       case 'self':
         self = true;
+        break;
+      case 'own_unit':
+        if (ownUnitId) unitIds.add(ownUnitId);
         break;
     }
   }

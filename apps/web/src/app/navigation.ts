@@ -7,6 +7,7 @@ import {
   CalendarRangeIcon,
   ClipboardCheckIcon,
   ClockIcon,
+  DoorOpenIcon,
   FileHeartIcon,
   HandshakeIcon,
   HomeIcon,
@@ -122,6 +123,17 @@ export const MANAGEMENT_NAV: readonly NavSection[] = [
         to: '/gestao/beneficios',
         icon: GiftIcon,
         permission: 'benefits:manage',
+      },
+    ],
+  },
+  {
+    title: 'Portaria',
+    items: [
+      {
+        label: 'Moradores e unidades',
+        to: '/portaria/moradores',
+        icon: DoorOpenIcon,
+        permission: 'residents:read',
       },
     ],
   },

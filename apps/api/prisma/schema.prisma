@@ -79,6 +79,9 @@ model Company {
   occurrenceCounter    OccurrenceCounter?
   patrolOccurrences    PatrolOccurrence[]
   patrolRunPhotos      PatrolRunPhoto[]
+  unitGateFeatures     UnitGateFeature[]
+  residences           Residence[]
+  residents            Resident[]
 
   @@map("companies")
 }
@@ -219,6 +222,9 @@ model Role {
   isSystem    Boolean  @default(false) @map("is_system")
   // Exige MFA de quem tem o perfil (ADR 0006). Nunca se decide pelo nome do perfil.
   requiresMfa Boolean  @default(false) @map("requires_mfa")
+  // Modelo de origem (DEFAULT_ROLE_TEMPLATES): permite criar perfis-modelo novos nas empresas
+  // que já existem sem duplicar um que o Administrador renomeou.
+  templateKey String?  @map("template_key")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -229,6 +235,7 @@ model Role {
   defaultFor  Company[]        @relation("CompanyDefaultEmployeeRole")
 
   @@unique([companyId, name])
+  @@unique([companyId, templateKey])
   @@unique([id, companyId])
   @@map("roles")
 }
@@ -252,6 +259,8 @@ enum ScopeType {
   department
   own_team
   self
+  // Posto do próprio funcionário (porteiro: só o condomínio onde trabalha, ADR 0025).
+  own_unit
 
   @@map("scope_type")
 }
@@ -395,6 +404,9 @@ model Unit {
   workSchedules     WorkSchedule[]
   scheduleRates     ScheduleRate[]
   patrolOccurrences PatrolOccurrence[]
+  gateFeatures      UnitGateFeature[]
+  residences        Residence[]
+  residents         Resident[]
 
   @@unique([companyId, code])
   @@unique([id, companyId])
@@ -1540,4 +1552,89 @@ model PatrolOccurrence {
   @@index([companyId, unitId, occurredAt])
   @@index([companyId, status])
   @@map("patrol_occurrences")
+}
+
+// ─── Portaria (ADR 0025) ─────────────────────────────────────────────────────────────
+
+enum GateFeature {
+  cameras
+  face
+  vehicle_tags
+  visitors
+  resident_app
+
+  @@map("gate_feature")
+}
+
+/// Função da portaria ligada num posto (condomínio). Sem linha = desligada.
+model UnitGateFeature {
+  companyId String      @map("company_id") @db.Uuid
+  unitId    String      @map("unit_id") @db.Uuid
+  feature   GateFeature
+  enabledBy String?     @map("enabled_by") @db.Uuid
+  enabledAt DateTime    @default(now()) @map("enabled_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id])
+  unit    Unit    @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Cascade)
+
+  @@id([unitId, feature])
+  @@index([companyId])
+  @@map("unit_gate_features")
+}
+
+enum ResidentKind {
+  owner
+  tenant
+  dependent
+  provider
+  staff
+
+  @@map("resident_kind")
+}
+
+/// Unidade residencial (bloco + número) dentro do condomínio. Única por posto, sem
+/// diferenciar maiúsculas e tratando bloco vazio como igual (residences_unit_key, em SQL).
+model Residence {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  unitId    String   @map("unit_id") @db.Uuid
+  block     String?
+  number    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company   Company    @relation(fields: [companyId], references: [id])
+  unit      Unit       @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
+  residents Resident[]
+
+  @@unique([id, companyId])
+  @@index([unitId])
+  @@map("residences")
+}
+
+/// Pessoa do condomínio: morador, dependente, prestador ou funcionário do condomínio.
+model Resident {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  companyId   String       @map("company_id") @db.Uuid
+  unitId      String       @map("unit_id") @db.Uuid
+  residenceId String?      @map("residence_id") @db.Uuid
+  name        String
+  kind        ResidentKind
+  document    String?
+  phone       String?
+  email       String?      @db.Citext
+  birthDate   DateTime?    @map("birth_date") @db.Date
+  notes       String?
+  isActive    Boolean      @default(true) @map("is_active")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company   Company    @relation(fields: [companyId], references: [id])
+  unit      Unit       @relation(fields: [unitId, companyId], references: [id, companyId], onDelete: Restrict)
+  residence Residence? @relation(fields: [residenceId, companyId], references: [id, companyId], onDelete: Restrict)
+
+  @@unique([id, companyId])
+  @@index([unitId, name])
+  @@index([residenceId])
+  @@map("residents")
 }

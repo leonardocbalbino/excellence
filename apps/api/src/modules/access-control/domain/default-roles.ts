@@ -2,12 +2,17 @@ import { type Permission, PERMISSION_KEYS, type RoleScope } from '@excellence/sh
 
 export interface RoleTemplate {
   /** Chave estável do modelo (o nome exibido pode ser renomeado pelo Admin). */
-  key: 'admin' | 'hr' | 'manager' | 'employee';
+  key: 'admin' | 'hr' | 'manager' | 'employee' | 'porter';
   name: string;
   description: string;
   requiresMfa: boolean;
   permissions: readonly Permission[];
   scopes: readonly RoleScope[];
+  /**
+   * Criado também nas empresas que já existem, na subida da API (perfis-modelo de módulos
+   * novos). Os quatro primeiros só nascem com a empresa.
+   */
+  addToExistingCompanies?: boolean;
 }
 
 /** Leitura dos cadastros de estrutura, útil para quase todos os perfis de gestão. */
@@ -99,5 +104,16 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplate[] = [
     requiresMfa: false,
     permissions: [],
     scopes: [{ type: 'self' }],
+  },
+  {
+    key: 'porter',
+    name: 'Porteiro',
+    description:
+      'Opera a portaria do condomínio onde trabalha: moradores, link do cadastro facial e acessos.',
+    requiresMfa: false,
+    permissions: ['units:read', 'residents:read', 'residents:manage'],
+    // Só o posto do próprio cadastro de funcionário (ADR 0025).
+    scopes: [{ type: 'own_unit' }],
+    addToExistingCompanies: true,
   },
 ];

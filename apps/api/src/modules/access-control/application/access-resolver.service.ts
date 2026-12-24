@@ -34,6 +34,8 @@ export class AccessResolver {
         mfaEnabled: true,
         mustChangePassword: true,
         isSuperAdmin: true,
+        // Escopo own_unit: o posto do cadastro de funcionário (porteiro).
+        employee: { select: { unitId: true } },
         userRoles: {
           select: {
             role: {
@@ -66,7 +68,7 @@ export class AccessResolver {
 
     const permissions = new Map<Permission, DataScope>();
     for (const [permission, scopes] of scopesByPermission)
-      permissions.set(permission, mergeScopes(scopes));
+      permissions.set(permission, mergeScopes(scopes, user.employee?.unitId ?? null));
     // Super admin (desenvolvedor): todo o catálogo, com escopo de empresa.
     if (user.isSuperAdmin) {
       const companyWide = mergeScopes([{ type: 'company' }]);

@@ -1,0 +1,151 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  type Resident,
+  type residentInputSchema,
+  type ResidentKind,
+  residenceLabel,
+} from '@excellence/shared';
+import type { z } from 'zod';
+import { TenantPrismaService } from '../../../infrastructure/prisma/tenant-prisma.service';
+import type { AccessGrant } from '../../access-control/http/access.decorators';
+import { AuditService, toAuditJson } from '../../audit/application/audit.service';
+import { invalidReference } from '../../organization/application/catalog-rules';
+import { fromCalendarDate, toCalendarDate } from '../../workforce/domain/calendar';
+import { GateFeaturesService } from './gate-features.service';
+import { assertUnitInScope, gateScope, unitWhere } from './gate-scope';
+
+type ResidentInput = z.output<typeof residentInputSchema>;
+
+const SELECT = {
+  id: true,
+  name: true,
+  kind: true,
+  document: true,
+  phone: true,
+  email: true,
+  birthDate: true,
+  notes: true,
+  isActive: true,
+  createdAt: true,
+  unit: { select: { id: true, name: true } },
+  residence: { select: { id: true, block: true, number: true } },
+} as const;
+
+interface Row {
+  id: string;
+  name: string;
+  kind: ResidentKind;
+  document: string | null;
+  phone: string | null;
+  email: string | null;
+  birthDate: Date | null;
+  notes: string | null;
+  isActive: boolean;
+  createdAt: Date;
+  unit: { id: string; name: string };
+  residence: { id: string; block: string | null; number: string } | null;
+}
+
+function toResident(row: Row): Resident {
+  return {
+    id: row.id,
+    unit: row.unit,
+    residence: row.residence
+      ? { id: row.residence.id, label: residenceLabel(row.residence.block, row.residence.number) }
+      : null,
+    name: row.name,
+    kind: row.kind,
+    document: row.document,
+    phone: row.phone,
+    email: row.email,
+    birthDate: fromCalendarDate(row.birthDate),
+    notes: row.notes,
+    isActive: row.isActive,
+    // O cadastro facial por link chega na fase 2 (ADR 0025).
+    faceStatus: 'none',
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/** Pessoas do condomínio: moradores, dependentes, prestadores e funcionários do condomínio. */
+@Injectable()
+export class ResidentsService {
+  constructor(
+    private readonly db: TenantPrismaService,
+    private readonly audit: AuditService,
+    private readonly features: GateFeaturesService,
+  ) {}
+
+  async list(
+    query: { unitId: string; residenceId?: string | undefined; includeInactive: boolean },
+    grant: AccessGrant,
+  ): Promise<Resident[]> {
+    assertUnitInScope(grant, query.unitId);
+    const rows = await this.db.client.resident.findMany({
+      where: {
+        unitId: query.unitId,
+        ...(query.residenceId ? { residenceId: query.residenceId } : {}),
+        ...(query.includeInactive ? {} : { isActive: true }),
+      },
+      select: SELECT,
+      orderBy: { name: 'asc' },
+    });
+    return rows.map(toResident);
+  }
+
+  async get(id: string, grant: AccessGrant): Promise<Resident> {
+    const row = await this.db.client.resident.findFirst({
+      where: { id, ...unitWhere(gateScope(grant)) },
+      select: SELECT,
+    });
+    if (!row) throw new NotFoundException('Pessoa não encontrada.');
+    return toResident(row);
+  }
+
+  async save(id: string | null, input: ResidentInput, grant: AccessGrant): Promise<Resident> {
+    const before = id ? await this.get(id, grant) : null;
+    // Trocar de condomínio também exige o novo dentro do escopo.
+    await this.features.assertGateUnit(input.unitId, grant);
+    if (before && before.unit.id !== input.unitId) assertUnitInScope(grant, before.unit.id);
+    if (input.residenceId) {
+      const residence = await this.db.client.residence.findFirst({
+        where: { id: input.residenceId, unitId: input.unitId },
+        select: { id: true },
+      });
+      if (!residence) {
+        throw invalidReference('residenceId', 'Unidade não encontrada neste condomínio.');
+      }
+    }
+    const data = {
+      unitId: input.unitId,
+      residenceId: input.residenceId ?? null,
+      name: input.name,
+      kind: input.kind,
+      document: input.document,
+      phone: input.phone,
+      email: input.email,
+      birthDate: input.birthDate ? toCalendarDate(input.birthDate) : null,
+      notes: input.notes,
+      isActive: input.isActive,
+    };
+    return this.db.client.$transaction(async (tx) => {
+      const row = id
+        ? await tx.resident.update({ where: { id }, data, select: SELECT })
+        : await tx.resident.create({
+            data: { ...data, companyId: grant.companyId },
+            select: SELECT,
+          });
+      const after = toResident(row);
+      await this.audit.record(
+        {
+          action: id ? 'resident.updated' : 'resident.created',
+          resourceType: 'resident',
+          resourceId: after.id,
+          metadata: toAuditJson({ before, after }),
+        },
+        tx,
+      );
+      return after;
+    });
+  }
+}
