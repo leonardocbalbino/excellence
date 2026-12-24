@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/feedback';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { errorMessage } from '@/lib/services';
+import { useMyAccess } from '../access/access';
 import type { useGateUnit } from './use-gate-unit';
 
 /** Cabeçalho das telas da portaria, com a escolha do condomínio quando há mais de um. */
@@ -68,10 +69,24 @@ export function GateUnitBody({
   feature?: GateFeature;
   children: (unit: GateUnit) => ReactNode;
 }) {
+  const residentOnly = useMyAccess().data?.residentOnly ?? false;
   if (gate.units.isError) {
     return <Alert variant="destructive">{errorMessage(gate.units.error)}</Alert>;
   }
   if (gate.units.isPending) return <Skeleton className="h-64 w-full" />;
+  if (!gate.unit && residentOnly) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+          <DoorOpenIcon className="size-10 text-primary" aria-hidden="true" />
+          <p className="font-semibold">App do morador ainda não liberado</p>
+          <p className="max-w-md text-sm text-muted-foreground">
+            O seu condomínio ainda não ligou o app do morador. Fale com a administração.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
   if (!gate.unit) {
     return (
       <Card>

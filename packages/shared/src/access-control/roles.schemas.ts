@@ -68,6 +68,11 @@ export const myAccessSchema = z.object({
   hasEmployeeRecord: z.boolean(),
   /** Tem rota de ronda ativa atribuída (mostra "Rondas" na área pessoal). */
   hasPatrolRoutes: z.boolean(),
+  /**
+   * Morador: o perfil só alcança a própria unidade residencial (ADR 0033). O site e o app
+   * mostram "Minha unidade" no lugar da área de gestão.
+   */
+  residentOnly: z.boolean().default(false),
   /** O perfil exige MFA e o usuário ainda não ativou: o acesso fica bloqueado até ativar. */
   mfaSetupRequired: z.boolean(),
   /** Senha temporária: o acesso fica bloqueado até a troca. */

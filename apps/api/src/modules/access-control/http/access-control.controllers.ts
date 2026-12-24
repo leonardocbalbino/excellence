@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { ZodBody, ZodParam, ZodResponse } from '../../../common/openapi/zod-openapi';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { permissionParts } from '../application/permission-catalog';
+import { isResidenceOnly } from '../domain/data-scope';
 import { RolesService } from '../application/roles.service';
 import { UserMfaService } from '../application/user-mfa.service';
 import { UserRolesService } from '../application/user-roles.service';
@@ -165,9 +166,11 @@ export class MyAccessController {
           },
         })
       : 0;
+    const scopes = access ? [...access.permissions.values()] : [];
     return {
       permissions: access ? [...access.permissions.keys()].sort() : [],
       hasEmployeeRecord: employee !== null,
+      residentOnly: employee === null && scopes.length > 0 && scopes.every(isResidenceOnly),
       hasPatrolRoutes: patrolRoutes > 0,
       mfaSetupRequired: access ? access.mfaRequired && !access.mfaEnabled : false,
       passwordChangeRequired: access?.passwordChangeRequired ?? false,

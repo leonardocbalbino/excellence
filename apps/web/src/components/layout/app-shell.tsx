@@ -18,6 +18,7 @@ import { Link, NavLink, Outlet, useMatches, useNavigate } from 'react-router';
 import {
   MANAGEMENT_HOME,
   type NavItem,
+  managementPermissions,
   visiblePersonalNav,
   visibleManagementNav,
 } from '@/app/navigation';
@@ -48,8 +49,10 @@ function useArea(access: MyAccess | undefined): Area {
   const routeArea = matches
     .map((match) => (match.handle as RouteHandle | undefined)?.area)
     .findLast(Boolean);
-  const hasManagement = visibleManagementNav(access?.permissions ?? []).length > 0;
-  const hasPersonal = access?.hasEmployeeRecord ?? false;
+  const hasManagement = visibleManagementNav(managementPermissions(access)).length > 0;
+  // O morador fica sempre na área de cima, com o menu da própria unidade.
+  const hasPersonal = (access?.hasEmployeeRecord ?? false) || (access?.residentOnly ?? false);
+  if (access?.residentOnly) return 'personal';
   const preferred = routeArea ?? (hasPersonal ? 'personal' : 'management');
   // Sem a área pedida, usa a outra (a própria página explica o que falta).
   if (preferred === 'personal' && !hasPersonal && hasManagement) return 'management';
@@ -105,7 +108,7 @@ function useSignOut() {
 
 function PersonalShell({ access }: { access: MyAccess | undefined }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const hasManagement = visibleManagementNav(access?.permissions ?? []).length > 0;
+  const hasManagement = visibleManagementNav(managementPermissions(access)).length > 0;
   const personal = access?.hasEmployeeRecord ?? false;
   const items = visiblePersonalNav(access);
 
@@ -354,7 +357,7 @@ const menuItemClass =
 
 function ManagementShell({ access }: { access: MyAccess | undefined }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const sections = visibleManagementNav(access?.permissions ?? []);
+  const sections = visibleManagementNav(managementPermissions(access));
   const close = () => setMenuOpen(false);
 
   return (

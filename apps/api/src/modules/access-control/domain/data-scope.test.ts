@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_SCOPE, fromRoleScope, isEmptyScope, mergeScopes, toRoleScope } from './data-scope';
+import {
+  EMPTY_SCOPE,
+  fromRoleScope,
+  isEmptyScope,
+  isResidenceOnly,
+  mergeScopes,
+  toRoleScope,
+} from './data-scope';
 
 const U1 = '01900000-0000-7000-8000-000000000001';
 const U2 = '01900000-0000-7000-8000-000000000002';
@@ -67,5 +74,25 @@ describe('conversão de escopo', () => {
       unitId: U1,
       departmentId: null,
     });
+  });
+});
+
+describe('isResidenceOnly', () => {
+  const residence = { id: 'r1', unitId: 'u1' };
+
+  it('morador: só a unidade residencial', () => {
+    expect(isResidenceOnly(mergeScopes([{ type: 'own_residence' }], null, residence))).toBe(true);
+  });
+
+  it('síndico, porteiro, funcionário ou empresa toda não são só da unidade', () => {
+    expect(isResidenceOnly(mergeScopes([{ type: 'own_unit' }], 'u1', residence))).toBe(false);
+    expect(
+      isResidenceOnly(mergeScopes([{ type: 'own_residence' }, { type: 'self' }], null, residence)),
+    ).toBe(false);
+    expect(isResidenceOnly(mergeScopes([{ type: 'company' }]))).toBe(false);
+  });
+
+  it('sem cadastro de morador ativo não há unidade', () => {
+    expect(isResidenceOnly(mergeScopes([{ type: 'own_residence' }], null, null))).toBe(false);
   });
 });

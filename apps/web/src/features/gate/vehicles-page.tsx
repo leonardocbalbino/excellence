@@ -36,7 +36,7 @@ import { applyFieldErrors } from '@/lib/form-errors';
 import { emptyToNull } from '@/lib/form-values';
 import { formatDateTime } from '@/lib/format';
 import { errorMessage, useApi } from '@/lib/services';
-import { useCan } from '../access/access';
+import { useCan, useMyAccess } from '../access/access';
 import { GatePageHeader, GateUnitBody } from './gate-unit';
 import { residencesQueryKey, residentsQueryKey, vehiclesQueryKey } from './query-keys';
 import { useGateUnit } from './use-gate-unit';
@@ -69,6 +69,9 @@ function UnitVehicles({ unitId, unitName }: { unitId: string; unitName: string }
   const api = useApi();
   const queryClient = useQueryClient();
   const canManage = useCan('vehicles:manage');
+  // Tag é com a portaria: o morador vê, mas não ativa nem desativa (ADR 0033).
+  const residentOnly = useMyAccess().data?.residentOnly ?? false;
+  const canTag = canManage && !residentOnly;
   const [editing, setEditing] = useState<Vehicle | 'new' | null>(null);
   const [taggingId, setTaggingId] = useState<string | null>(null);
   const listKey = [...vehiclesQueryKey, unitId] as const;
@@ -109,11 +112,11 @@ function UnitVehicles({ unitId, unitName }: { unitId: string; unitName: string }
             setEditing(null);
             refresh();
             // Veículo novo: já pede a tag.
-            if (saved && !saved.tag && editing === 'new') setTaggingId(saved.id);
+            if (canTag && saved && !saved.tag && editing === 'new') setTaggingId(saved.id);
           }}
         />
       ) : null}
-      {tagging ? (
+      {tagging && canTag ? (
         <TagCard
           key={tagging.id}
           vehicle={tagging}
@@ -183,15 +186,17 @@ function UnitVehicles({ unitId, unitName }: { unitId: string; unitName: string }
                     {canManage ? (
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setTaggingId(vehicle.id)}
-                            aria-label={`Tag de ${formatPlate(vehicle.plate)}`}
-                          >
-                            <TagIcon />
-                          </Button>
-                          {vehicle.tag ? (
+                          {canTag ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setTaggingId(vehicle.id)}
+                              aria-label={`Tag de ${formatPlate(vehicle.plate)}`}
+                            >
+                              <TagIcon />
+                            </Button>
+                          ) : null}
+                          {canTag && vehicle.tag ? (
                             <Button
                               variant="ghost"
                               size="sm"
