@@ -99,6 +99,21 @@ export function isEmptyScope(scope: DataScope): boolean {
   );
 }
 
+/**
+ * Só a unidade residencial (morador): nada da empresa, de postos, departamentos, equipe ou
+ * dos próprios registros de funcionário. O site mostra "Minha unidade" no lugar da gestão.
+ */
+export function isResidenceOnly(scope: DataScope): boolean {
+  return (
+    !scope.companyWide &&
+    scope.unitIds.length === 0 &&
+    scope.departmentIds.length === 0 &&
+    !scope.ownTeam &&
+    !scope.self &&
+    scope.residenceIds.length > 0
+  );
+}
+
 /** Conversão do registro do banco (colunas anuláveis) para o tipo discriminado. */
 export function toRoleScope(row: {
   type: RoleScope['type'];

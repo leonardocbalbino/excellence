@@ -1,7 +1,7 @@
 import { UserRoundXIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { hasManagementArea, MANAGEMENT_HOME } from '@/app/navigation';
+import { hasManagementArea, MANAGEMENT_HOME, managementPermissions } from '@/app/navigation';
 import { Button } from '@/components/ui/button';
 import { FullPageSpinner } from '@/components/ui/feedback';
 import { useMyAccess } from './access';
@@ -15,7 +15,7 @@ export function RequireEmployeeRecord({ children }: { children: ReactNode }) {
   const { data, isPending } = useMyAccess();
   if (isPending) return <FullPageSpinner />;
   if (data?.hasEmployeeRecord) return children;
-  const management = hasManagementArea(data?.permissions ?? []);
+  const management = hasManagementArea(managementPermissions(data));
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
       <UserRoundXIcon className="size-10 text-muted-foreground" aria-hidden="true" />
@@ -38,6 +38,6 @@ export function RequireEmployeeRecord({ children }: { children: ReactNode }) {
 export function RequireManagementArea({ children }: { children: ReactNode }) {
   const { data, isPending } = useMyAccess();
   if (isPending) return <FullPageSpinner />;
-  if (!hasManagementArea(data?.permissions ?? [])) return <ForbiddenPage />;
+  if (!hasManagementArea(managementPermissions(data))) return <ForbiddenPage />;
   return children;
 }

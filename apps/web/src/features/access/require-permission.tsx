@@ -1,7 +1,8 @@
 import type { Permission } from '@excellence/shared';
 import { ShieldAlertIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
+import { isResidentPath } from '@/app/navigation';
 import { Button } from '@/components/ui/button';
 import { FullPageSpinner } from '@/components/ui/feedback';
 import { useMyAccess } from './access';
@@ -15,8 +16,11 @@ export function RequirePermission({
   children: ReactNode;
 }) {
   const { data, isPending } = useMyAccess();
+  const { pathname } = useLocation();
   if (isPending) return <FullPageSpinner />;
   if (!data?.permissions.includes(permission)) return <ForbiddenPage />;
+  // Morador: só as telas da própria unidade, mesmo que o perfil tenha a permissão.
+  if (data.residentOnly && !isResidentPath(pathname)) return <ForbiddenPage />;
   return children;
 }
 

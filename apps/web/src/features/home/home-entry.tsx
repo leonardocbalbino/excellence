@@ -1,8 +1,9 @@
 import { Navigate } from 'react-router';
-import { hasManagementArea, MANAGEMENT_HOME } from '@/app/navigation';
+import { hasManagementArea, MANAGEMENT_HOME, managementPermissions } from '@/app/navigation';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { FullPageSpinner } from '@/components/ui/feedback';
 import { useMyAccess } from '../access/access';
+import { MyResidencePage } from '../gate/my-residence-page';
 import { MyHomePage } from './my-home-page';
 
 /**
@@ -13,7 +14,8 @@ export function HomeEntry() {
   const { data, isPending } = useMyAccess();
   if (isPending) return <FullPageSpinner />;
   if (data?.hasEmployeeRecord) return <MyHomePage />;
-  if (hasManagementArea(data?.permissions ?? [])) {
+  if (data?.residentOnly) return <MyResidencePage />;
+  if (hasManagementArea(managementPermissions(data))) {
     return <Navigate to={MANAGEMENT_HOME} replace />;
   }
   return (

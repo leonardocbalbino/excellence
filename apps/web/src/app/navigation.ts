@@ -71,6 +71,37 @@ export const PERSONAL_NAV: readonly NavItem[] = [
   { label: 'Comunicados', to: '/comunicados', icon: MegaphoneIcon },
 ];
 
+/**
+ * Morador (perfil só da própria unidade, ADR 0033): no lugar da gestão, a própria unidade e as
+ * telas da portaria que já filtram por ela.
+ */
+export const RESIDENT_NAV: readonly NavItem[] = [
+  { label: 'Minha unidade', to: '/', icon: HomeIcon },
+  { label: 'Acessos', to: '/portaria/acessos', icon: ScanFaceIcon, permission: 'gate:read' },
+  {
+    label: 'Visitantes',
+    to: '/portaria/visitantes',
+    icon: UserPlusIcon,
+    permission: 'visitors:manage',
+  },
+  {
+    label: 'Veículos e tags',
+    to: '/portaria/veiculos',
+    icon: CarIcon,
+    permission: 'residents:read',
+  },
+];
+
+/** Páginas que o morador abre; as demais da gestão ficam bloqueadas para ele. */
+export function isResidentPath(pathname: string): boolean {
+  return RESIDENT_NAV.some((item) => item.to !== '/' && pathname.startsWith(item.to));
+}
+
+/** Permissões que montam a área de gestão: o morador não tem gestão, mesmo com permissão. */
+export function managementPermissions(access: MyAccess | undefined): readonly Permission[] {
+  return access && !access.residentOnly ? access.permissions : [];
+}
+
 export const MANAGEMENT_HOME = '/gestao';
 
 /**
@@ -306,6 +337,11 @@ export function hasManagementArea(permissions: readonly Permission[]): boolean {
 
 /** Itens da área pessoal que valem para este usuário. */
 export function visiblePersonalNav(access: MyAccess | undefined): NavItem[] {
+  if (access?.residentOnly) {
+    return RESIDENT_NAV.filter(
+      (item) => !item.permission || access.permissions.includes(item.permission),
+    );
+  }
   if (!access?.hasEmployeeRecord) return [];
   return PERSONAL_NAV.filter((item) => !item.when || item.when(access));
 }
